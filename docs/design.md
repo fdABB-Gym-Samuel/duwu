@@ -1,0 +1,232 @@
+# duwu: personalised Mandarin reading, written by AI
+
+A web app that writes short Chinese texts for one learner at a time. It uses the
+words they know from Anki, stretches them a little with words they want to learn
+next, and lets them read with a dictionary and an AI explainer at hand. Every
+text is then shared, anonymously, in a library anyone can read from.
+
+Working name; easy to change.
+
+## Goals
+
+- **For the person who asks.** A text is planned from its requester's own words:
+  95–98% of it known or seen, the rest new words from their own "learn next"
+  list. Different learners are at different points of an HSK band, or past HSK
+  on frequency lists, so nothing is planned per band.
+- **Natural Chinese.** The model writes the way Chinese people write. There are
+  no grammar targets; grammar is explained on request, never forced into a text.
+- **Consolidate and extend.** Texts reuse words Anki is drilling and bring in a
+  few new ones. Looked-up words become Anki cards with the text's sentence.
+- **Shared, anonymously.** Every text goes into a public library. Nobody can see
+  who generated what. Tags (genre, topics, content flags) let readers filter.
+- **Any model.** Text generation and explanations go through a provider layer
+  (Anthropic, OpenAI-compatible APIs, local models).
+
+## Non-goals (for now)
+
+- Languages other than Mandarin (keep the code language-agnostic where cheap).
+- Changing Anki's scheduling. Reading is evidence inside duwu, not a review.
+- Per-user content settings that change what others see. The library is one
+  library; filters are the reader's own choice at the time of reading.
+
+## Stack and hosting
+
+Same shape as qify: SvelteKit (adapter-node), SQLite (`node:sqlite`), packaged
+with Nix and run as a systemd service behind nginx. Accounts with email or
+passkey login (exact method open).
+
+## Reaching the learner's Anki
+
+AnkiConnect, called from the reader's browser (Anki must be open; the user adds
+the site's origin to AnkiConnect's `webCorsOriginList` once). Credentials never
+leave their machine.
+
+On each sync the browser sends the server a **snapshot**: for every note in the
+decks the user picks, the word (and reading), card state (new / learning /
+review / suspended), interval, stability or ease, lapses, and due date. The
+server keeps only the latest snapshot per user, so planning and library
+matching work while Anki is closed. The user chooses which field holds the word
+(like anki-bar's field mappings), with presets for common decks and the
+Wordfinch note type.
+
+## The learner model
+
+Per user and word, a **knowledge level**:
+
+| Level | From Anki | Adjusted by reading |
+|---|---|---|
+| solid | review, long interval, few lapses | lookups pull it down |
+| known | review | |
+| learning | learning or relearning, short interval | |
+| seen | in a deck, not started; or met in duwu texts | |
+| unknown | not in any deck | |
+
+- "Known or seen" counts towards the 95–98% target; "unknown" does not.
+- **Characters too.** A word made of characters the user knows well counts as
+  easier than one with new characters (used when choosing new words and when
+  scoring difficulty).
+- **Reading evidence.** Lookups, re-reads, skipped explanations and reading
+  speed are logged per word and per text. A "known" word looked up repeatedly
+  is treated as weaker than Anki says.
+
+## "Learn next" lists
+
+Where new words come from, in the user's order of preference:
+
+1. **The user's own lists.** Pasted text, an uploaded file (one word per line, or
+   CSV with optional pinyin/gloss/rank), or a list built while reading.
+2. **Built-in lists.** HSK 3.0 levels, and frequency lists that go past HSK.
+3. **Their Anki decks.** New, not-yet-started cards, in deck order.
+
+The planner takes the first words in the chosen list that the user does not
+know yet, skipping words they have marked "not interested".
+
+## Writing a text
+
+### Request
+
+The user picks: genre (or "surprise me"), optional topic or a sentence of
+premise, length (defaults from their level, editable), and which "learn next"
+list to draw from. Optionally a model.
+
+### Plan
+
+From the requester's learner model:
+
+- **Coverage target:** 95–98%, adjusted by the difficulty controller.
+- **New words:** a few from their "learn next" list (more for longer texts),
+  preferring words built from known characters.
+- **Consolidation:** several learning and recently lapsed words, preferring ones
+  due soon.
+- **Allowed vocabulary:** their known and seen words, sent to the model.
+- **Length:** from their level and recent reading speed.
+
+### Generate, check, repair
+
+1. **Generate.** The model gets the plan and the allowed words, and is told to
+   write naturally. It returns, as structured output: the text, the names it
+   used, multi-character words it meant as units, and pinyin for the whole
+   text.
+2. **Split into words.** A dictionary-based splitter (jieba-style) with
+   CC-CEDICT, the built-in lists and the requester's Anki words as its word
+   list. The model's notes fix what the splitter is bad at:
+   - names become single tokens, marked as names, and count as free;
+   - a model-declared word that is in the dictionary overrides the splitter;
+   - a declared word not in the dictionary is flagged, not trusted.
+3. **Check.** Coverage for the requester (names excluded), the planned new words
+   present, no unplanned unknown words beyond the budget, and a length check.
+4. **Repair.** Send back only the failing sentences with the words to avoid
+   ("rewrite these without 措施 and 顺利"). Up to two or three rounds; if it
+   still fails, keep the best attempt if it is within 1–2 points of the target,
+   otherwise report a failure.
+5. **Tag** (see below), build the vocabulary list, and save.
+
+The splitter is the single source of truth for word boundaries, so vocabulary
+lists and coverage numbers are the same for every reader.
+
+### Difficulty controller
+
+After each reading: lookups per 100 characters, reading speed, sentence
+translations opened, and an optional "too easy / right / too hard" tap. The
+target coverage and the new-word count move a step at a time towards "right".
+
+## The library
+
+- **Every text is public** once it passes the checks, with an anonymous id.
+- **Who generated what is secret.** The `texts` table has no user column; the
+  link lives only in a private `generations` table, used for "my texts" and
+  quotas, and never sent to any other user. No author name, avatar or profile
+  appears anywhere. Timestamps shown publicly are coarse (day) so a reader
+  can't match a text to someone they watched generate one.
+- **Finding texts.** For each reader, the server computes coverage of library
+  texts from their snapshot and suggests texts in their 95–98% window, filtered
+  by tags. Generating stays the main path; the library is the bonus.
+
+## Tags
+
+Every text gets tags from a **separate tagging call** (a small model with
+structured output), not from the generator's own word:
+
+- **Genre:** slice of life, fairy tale, mystery, romance, science fiction,
+  fantasy, horror, humour, dialogue, letter or diary, news-style, essay, poem.
+- **Topics:** free tags (food, school, travel, work, family, nature, ...), from a
+  growing vocabulary the tagger is shown so tags stay consistent.
+- **Content flags,** each with a level (none / mild / strong):
+  - sexual content
+  - violence
+  - strong language
+  - drugs and alcohol
+  - self-harm and suicide
+  - horror and disturbing themes
+- **Measured, not guessed:** length, unique words, HSK level spread, share of
+  words beyond HSK, and the model that wrote it.
+
+Readers filter the library by any of these. By default, texts with a "strong"
+content flag are hidden until the reader turns that filter on (a choice made
+while browsing, not a setting that changes what anyone else sees). A "report"
+button lets readers flag a wrong tag.
+
+Note: Claude models decline sexually explicit writing; other models may not.
+The flags exist so the library stays usable whatever the models write.
+
+## Reading
+
+- **Tap a word:** dictionary entry first (CC-CEDICT: pinyin, glosses), its
+  knowledge level for this reader, then "explain in context" (AI: this word in
+  this sentence, nuance, alternatives). AI output is labelled as AI.
+- **Explain a sentence:** structure, grammar and meaning, on request.
+- **Pinyin and translation** per sentence, hidden by default; their use is
+  logged for the difficulty controller.
+- **Highlights:** the requester's new words, off by default for other readers.
+- **Vocabulary list** beside the text: every word with pinyin, gloss and HSK
+  level, sorted for this reader (new to them, learning, known), with names
+  and solid words filterable.
+- **Make a card:** any word, with this text's sentence, as a Wordfinch-style
+  note through AnkiConnect.
+- **Audio** (later): generated once per text with a cloud or self-hosted voice,
+  using the pinyin to get multi-reading characters right, stored and shared.
+
+## Models
+
+- A provider layer with one interface: generate (structured output), explain,
+  tag. Implementations for Anthropic, OpenAI-compatible APIs (also covers
+  Ollama, llama.cpp, Qwen, DeepSeek) and maybe others.
+- Defaults chosen by measurement, not guess: a small test set of real plans run
+  through Haiku 5.5, Sonnet 5.5 and a Chinese-first model, comparing pass rate
+  on the first try, repair rounds, cost, and naturalness (judged by a native-
+  level reader).
+- Prompt caching for the stable parts (instructions, word lists); refusals
+  (`stop_reason: "refusal"` on Claude) reported to the user as "couldn't write
+  this one", not as an error.
+
+## Data (SQLite, sketch)
+
+- `users`; `anki_snapshots` (user, taken_at, word, reading, state, interval,
+  stability, lapses, due); `word_events` (user, word, text, kind: lookup,
+  explain, card, ...); `reading_sessions` (user, text, speed, lookups, rating).
+- `lists` (owner or built-in, name, public?), `list_words` (list, rank, word,
+  pinyin, gloss).
+- `texts` (id, body, pinyin, model, created_day, length, metrics);
+  `text_tokens` (text, position, word, is_name); `text_vocab` (text, word,
+  pinyin, gloss, hsk, frequency); `text_tags` (text, kind, value, level).
+- `generations` (private: user, text, plan, attempts, cost) — never exposed.
+- `dictionary` (CC-CEDICT), `builtin_lists` (HSK 3.0, frequency).
+
+## Build order
+
+1. Dictionary, splitter and coverage checker, with tests on real text.
+2. Learner model from an AnkiConnect snapshot.
+3. Generate–check–repair loop behind the provider layer, plus the model test
+   set (spends a little API money; agree the budget first).
+4. Reader page: text, tap-to-look-up, vocabulary list, AI explain.
+5. Library: anonymity, tagging, coverage-based suggestions, filters.
+6. "Learn next" lists, card creation, difficulty controller.
+7. Audio.
+
+## Open questions
+
+- Login method (email magic link, passkeys, or both).
+- Quotas and who pays for generation (per-user API keys, or the host's key with
+  limits).
+- Which frequency lists to ship (licences).
+- Whether readers other than the requester see the requester's highlights.
