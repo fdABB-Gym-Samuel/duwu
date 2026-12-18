@@ -7,13 +7,31 @@
     let
       systems = [ "x86_64-linux" "aarch64-linux" "x86_64-darwin" "aarch64-darwin" ];
       forAll = f: nixpkgs.lib.genAttrs systems (system: f nixpkgs.legacyPackages.${system});
-      duwu = pkgs: pkgs.callPackage ./nix/package.nix { };
+
+      # Python with Anki's own library (nixpkgs' `anki`, lib output), for the
+      # read-only sync-server client.
+      ankiPython = pkgs: pkgs.python3.withPackages (_: pkgs.anki.dependencies);
+      ankiPythonPath = pkgs: "${pkgs.anki.lib}/${pkgs.python3.sitePackages}";
+
+      duwuSync = pkgs: pkgs.writeShellScriptBin "duwu-sync" ''
+        export PYTHONPATH=${ankiPythonPath pkgs}''${PYTHONPATH:+:$PYTHONPATH}
+        exec ${ankiPython pkgs}/bin/python3 ${./helper/duwu_sync.py} "$@"
+      '';
+
+      duwu = pkgs: pkgs.callPackage ./nix/package.nix { duwuSync = duwuSync pkgs; };
     in {
-      packages = forAll (pkgs: { default = duwu pkgs; });
+      packages = forAll (pkgs: {
+        default = duwu pkgs;
+        duwu-sync = duwuSync pkgs;
+      });
 
       devShells = forAll (pkgs: {
         default = pkgs.mkShell {
-          packages = [ pkgs.nodejs_24 pkgs.sqlite ];
+          packages = [ pkgs.nodejs_24 pkgs.sqlite (ankiPython pkgs) pkgs.anki-sync-server (duwuSync pkgs) ];
+          shellHook = ''
+            export PYTHONPATH=${ankiPythonPath pkgs}''${PYTHONPATH:+:$PYTHONPATH}
+            export DUWU_SYNC_HELPER=duwu-sync
+          '';
         };
       });
 
@@ -35,6 +53,18 @@
             '';
             installPhase = "touch $out";
           };
+
+          # The sync-server client against a real anki-sync-server.
+          sync-helper = pkgs.runCommand "duwu-sync-helper-test" {
+            nativeBuildInputs = [ (ankiPython pkgs) pkgs.anki-sync-server ];
+          } ''
+            export PYTHONPATH=${ankiPythonPath pkgs}
+            export HOME=$TMPDIR
+            cp ${./helper/duwu_sync.py} duwu_sync.py
+            cp ${./helper/test_duwu_sync.py} test_duwu_sync.py
+            python3 test_duwu_sync.py
+            touch $out
+          '';
         };
     };
 }

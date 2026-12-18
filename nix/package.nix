@@ -1,4 +1,4 @@
-{ lib, buildNpmPackage, nodejs_24 }:
+{ lib, buildNpmPackage, nodejs_24, duwuSync }:
 
 buildNpmPackage {
   pname = "duwu";
@@ -18,7 +18,7 @@ buildNpmPackage {
   };
 
   nodejs = nodejs_24;
-  npmDepsHash = "sha256-+nD83ZUaCa+etlgn36Gp/uPY/zTR6cR8McB1xX5tUrc=";
+  npmDepsHash = "sha256-oYoyOXAuMiKu2ti1gyOyrXxLwSHeSpMNvZf3z0R65dQ=";
 
   npmBuildScript = "build";
 
@@ -33,6 +33,7 @@ buildNpmPackage {
     cat > $out/bin/duwu <<SH
     #!/bin/sh
     export DUWU_DATA=\''${DUWU_DATA:-$out/lib/duwu/data}
+    export DUWU_SYNC_HELPER=\''${DUWU_SYNC_HELPER:-${duwuSync}/bin/duwu-sync}
     exec ${nodejs_24}/bin/node $out/lib/duwu/build
     SH
     chmod +x $out/bin/duwu

@@ -1,0 +1,100 @@
+import { spawn } from 'node:child_process';
+import { rowFromCard, type CardInfo, type Mapping } from '../../anki/ankiconnect';
+import type { CardRow } from '../../anki/cards';
+
+/**
+ * Talks to a user's own Anki sync server through the duwu-sync helper
+ * (helper/duwu_sync.py, Anki's own Python library). Read-only: the helper
+ * downloads, never uploads.
+ */
+
+export class SyncServerError extends Error {
+	constructor(
+		message: string,
+		readonly kind: 'auth' | 'network' | 'empty' | 'other'
+	) {
+		super(message);
+	}
+}
+
+type Request =
+	| { op: 'login'; endpoint: string; username: string; password: string }
+	| { op: 'inspect'; endpoint: string; hkey: string; collection: string }
+	| { op: 'cards'; endpoint: string; hkey: string; collection: string; decks: string[] };
+
+export function helperCommand(): string {
+	return process.env.DUWU_SYNC_HELPER ?? 'duwu-sync';
+}
+
+async function run<T>(req: Request, command = helperCommand()): Promise<T> {
+	const child = spawn(command, [], { stdio: ['pipe', 'pipe', 'pipe'] });
+	let out = '';
+	let err = '';
+	child.stdout.on('data', (d) => (out += d));
+	child.stderr.on('data', (d) => (err += d));
+	child.stdin.end(JSON.stringify(req));
+	const code = await new Promise<number>((resolve, reject) => {
+		child.on('error', () => reject(new SyncServerError(`The sync helper (${command}) could not be started`, 'other')));
+		child.on('close', (c) => resolve(c ?? 1));
+	});
+	let answer: (T & { error?: undefined }) | { error: string; kind: SyncServerError['kind'] };
+	try {
+		answer = JSON.parse(out);
+	} catch {
+		throw new SyncServerError(`The sync helper failed (exit ${code}): ${err.trim().slice(-300)}`, 'other');
+	}
+	if (answer.error !== undefined) throw new SyncServerError(answer.error, answer.kind);
+	return answer as T;
+}
+
+/** A trailing slash is required by Anki behind reverse proxies. */
+export function normaliseEndpoint(url: string): string {
+	return url.endsWith('/') ? url : url + '/';
+}
+
+export function isAnkiWeb(url: string): boolean {
+	try {
+		const host = new URL(url).hostname.toLowerCase();
+		return host === 'ankiweb.net' || host.endsWith('.ankiweb.net');
+	} catch {
+		return false;
+	}
+}
+
+/** Logs in once; returns the server's key (the password is not kept). */
+export async function login(endpoint: string, username: string, password: string, command?: string): Promise<string> {
+	const r = await run<{ hkey: string }>({ op: 'login', endpoint: normaliseEndpoint(endpoint), username, password }, command);
+	return r.hkey;
+}
+
+export function inspect(endpoint: string, hkey: string, collection: string, command?: string) {
+	return run<{ decks: { name: string; cards: number }[]; fields: string[] }>(
+		{ op: 'inspect', endpoint: normaliseEndpoint(endpoint), hkey, collection },
+		command
+	);
+}
+
+/** Syncs duwu's copy and returns the mapped cards. */
+export async function cards(endpoint: string, hkey: string, collection: string, m: Mapping, command?: string): Promise<CardRow[]> {
+	const r = await run<{ cards: { fields: Record<string, string>; type: number; queue: number; interval: number; lapses: number }[] }>(
+		{ op: 'cards', endpoint: normaliseEndpoint(endpoint), hkey, collection, decks: m.decks },
+		command
+	);
+	const rows: CardRow[] = [];
+	for (const c of r.cards) {
+		const info: CardInfo = {
+			cardId: 0,
+			note: 0,
+			deckName: '',
+			modelName: '',
+			fields: Object.fromEntries(Object.entries(c.fields).map(([k, v], i) => [k, { value: v, order: i }])),
+			type: c.type,
+			queue: c.queue,
+			interval: c.interval,
+			lapses: c.lapses
+		};
+		const row = rowFromCard(info, m);
+		if (row) rows.push(row);
+	}
+	return rows;
+}

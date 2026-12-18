@@ -4,6 +4,10 @@
 	"private": true,
 	"license": "Unlicense",
 	"type": "module",
+	"imports": {
+		"#lib": "./src/lib/index.ts",
+		"#lib/*": "./src/lib/*"
+	},
 	"scripts": {
 		"dev": "vite dev",
 		"build": "vite build",
@@ -13,6 +17,7 @@
 		"check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json"
 	},
 	"dependencies": {
+		"fflate": "^0.8.4",
 		"jieba-wasm": "^2.4.0"
 	},
 	"devDependencies": {
