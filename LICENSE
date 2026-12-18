@@ -29,6 +29,7 @@ Third-party parts keep their own licences:
 
 - data/cedict_ts.u8.gz: CC-CEDICT, CC BY-SA 4.0 (see data/SOURCES.md).
 - data/jieba-dict.txt.gz: jieba's dictionary, MIT (see data/SOURCES.md).
+- data/hsk.tsv.gz: from complete-hsk-vocabulary, MIT (see data/SOURCES.md).
 - npm dependencies, including jieba-wasm (MIT), under their own licences.
 - The planned sync-server helper uses Anki's `anki` Python package,
   AGPL-3.0-or-later. The helper's own code is public domain like the rest,
