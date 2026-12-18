@@ -70,14 +70,15 @@ The user points duwu at **their own Anki**, by address:
    a small helper beside the Node app, kept in step with the server version.
    The login can also write, and sync servers have no read-only users, so it
    is stored encrypted, used only to download, and the user is told so.
-   (The `anki` package is AGPL-3.0: simplest if duwu is open source under an
-   AGPL-compatible licence.)
+   (The `anki` package is AGPL-3.0; duwu is open source, so this is fine.)
 
-**Never AnkiWeb.** Its terms allow access only from the approved clients
-(Anki, AnkiMobile, AnkiDroid, AnkiUniversal) and say "AnkiWeb does not
-currently allow access from browser extensions or other third-party
-clients. Instead, please use AnkiConnect". duwu refuses addresses on
-`ankiweb.net` (including its sync hosts).
+**AnkiWeb: allowed, with a warning.** If the address is on `ankiweb.net`
+(including its sync hosts), duwu warns before connecting that AnkiWeb's terms
+allow access only from the approved clients (Anki, AnkiMobile, AnkiDroid,
+AnkiUniversal), quoting "AnkiWeb does not currently allow access from browser
+extensions or other third-party clients. Instead, please use AnkiConnect",
+and that AnkiWeb may suspend accounts that break them. The user decides; the
+warning stays visible on their connection settings.
 
 3. **Upload an export** (any Anki app: desktop, AnkiDroid, AnkiMobile). The
    user exports a deck or collection package and uploads it; the server reads
