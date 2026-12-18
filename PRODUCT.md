@@ -20,7 +20,7 @@ Unlike graded-reader apps with a fixed catalogue by HSK level, each text here is
 
 ## Operating Context
 
-- Anki desktop with AnkiConnect, reached from the reader's browser; a snapshot of word states kept on the server.
+- Anki through AnkiConnect (desktop), AnkiWeb sync, an uploaded export, or no Anki at all; a snapshot of word states kept on the server.
 - Models called from the browser (local models or the user's own API key); the host pays only for a cheap quality review before library publishing.
 - Hosted like the owner's other app qify: SvelteKit, SQLite, Nix, systemd behind nginx. Passkey login.
 - Architecture and data design: docs/architecture.md.

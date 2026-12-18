@@ -42,19 +42,36 @@ which would be more moving parts than a small self-hosted app needs. Login with
 passkeys plus a printed recovery code; email magic links later if wanted
 (needs SMTP).
 
-## Reaching the learner's Anki
+## Reaching the learner's words
 
-AnkiConnect, called from the reader's browser (Anki must be open; the user adds
-the site's origin to AnkiConnect's `webCorsOriginList` once). Credentials never
-leave their machine.
+Four ways in; each produces the same **snapshot** on the server: for every
+note in the decks the user picks, the word (and reading), card state (new /
+learning / review / suspended), interval, stability or ease, lapses, and due
+date. Only the latest snapshot per user is kept, so planning and library
+matching work whatever the source and whenever Anki is closed. The user
+chooses which field holds the word (like anki-bar's field mappings), with
+presets for common decks and the Wordfinch note type.
 
-On each sync the browser sends the server a **snapshot**: for every note in the
-decks the user picks, the word (and reading), card state (new / learning /
-review / suspended), interval, stability or ease, lapses, and due date. The
-server keeps only the latest snapshot per user, so planning and library
-matching work while Anki is closed. The user chooses which field holds the word
-(like anki-bar's field mappings), with presets for common decks and the
-Wordfinch note type.
+1. **AnkiConnect, from the browser** (Anki desktop). The page calls AnkiConnect
+   on the user's machine (they add the site's origin to its
+   `webCorsOriginList` once). Credentials never leave their machine. Only
+   works while Anki desktop is open.
+2. **AnkiWeb sync, on the server** (any device, including phones, with Anki
+   closed). The server syncs a copy of the collection from AnkiWeb with Anki's
+   own Python library, as anki-bar's helper does, in a small Python sidecar
+   next to the Node app. The user logs in once; only the sync key AnkiWeb
+   returns is kept, encrypted, never the password. The server holds a copy of
+   the collection, so this is opt-in and explained as such. Check AnkiWeb's
+   terms on third-party access before offering it to the public.
+3. **Upload an export** (any Anki app: desktop, AnkiDroid, AnkiMobile). The
+   user exports a deck or collection package and uploads it; the server reads
+   the card states and discards the file. Manual, and stale until the next
+   upload, but needs no login and no add-on.
+4. **No Anki.** Start from a list ("I know HSK 1–3") and mark words known or
+   unknown while reading. Also for people who don't use Anki.
+
+Sources can be combined (e.g. AnkiConnect at the desk, an upload from the
+phone); the newest data for a word wins.
 
 ## The learner model
 
@@ -314,5 +331,6 @@ The flags exist so the library stays usable whatever the models write.
 ## Open questions
 
 - Auth library: Auth.js or better-auth.
+- AnkiWeb's terms on third-party sync before AnkiWeb sync is offered publicly.
 - The exact library submission limit per user, and the quality bar.
 - Which frequency lists to ship (licences).
