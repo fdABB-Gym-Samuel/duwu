@@ -117,9 +117,14 @@ for the browser to send back to the model.
 
 1. **Generate.** The model gets the plan and the allowed words, and is told to
    write naturally. It returns, as structured output:
-   - **sections:** the text divided into reading sections (a sentence, or a
-     few short clauses that belong together), in order;
-   - **translations:** one per section, in the requester's language;
+   - **sections:** the text divided into units of meaning, decided by the
+     model, not fixed to sentences: part of a long sentence, a sentence, a
+     line of dialogue with its "she asked", or two short sentences that only
+     make sense together. Guidance, not a rule: usually one or two sentences;
+     keep speech with its speaker;
+   - **translations:** one per section, in the requester's language, written
+     with the whole text in view (so pronouns, tone and references are right
+     even for a short section);
    - **names** marked inline as 【小林】 (two characters per name, close to
      free), and optionally a short list of words it used on purpose that may
      not be in the dictionary;
@@ -138,7 +143,7 @@ for the browser to send back to the model.
    added later as a hint only if tests show jieba failing beyond names.
    **Integrity:** with the 【】 marks and section breaks removed, the result
    must equal the text exactly; the number of translations must equal the
-   number of sections.
+   number of sections; very long sections are flagged.
 3. **Check.** Coverage for the requester (names excluded), the planned new words
    present, no unplanned unknown words beyond the budget, and a length check.
 4. **Repair.** Send back only the failing sentences with the words to avoid
@@ -227,8 +232,10 @@ The flags exist so the library stays usable whatever the models write.
   this sentence, nuance, alternatives). AI output is labelled as AI.
 - **Explain a sentence:** structure, grammar and meaning, on request.
 - **Translations, like Du Chinese.** Tapping a word also lights up its
-  section and shows that section's translation in the dictionary slip. A 译
-  switch shows every translation under its section. Translations come from
+  section and shows that section's translation in a reserved strip at the
+  top of the page (pinned while scrolling, so the text never shifts); one tap
+  widens it to the whole paragraph's translation. A 译 switch shows every
+  translation under its section. Translations come from
   generation (requester's language); a reader in another language gets one
   made by their own model on first request, stored for everyone. Their use is
   logged for the difficulty controller.
