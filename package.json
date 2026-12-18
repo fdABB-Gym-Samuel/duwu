@@ -17,6 +17,9 @@
 		"check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json"
 	},
 	"dependencies": {
+		"@anthropic-ai/sdk": "^1.23.0",
+		"@simplewebauthn/browser": "^14.2.0",
+		"@simplewebauthn/server": "^14.2.1",
 		"fflate": "^0.8.4",
 		"jieba-wasm": "^2.4.0"
 	},

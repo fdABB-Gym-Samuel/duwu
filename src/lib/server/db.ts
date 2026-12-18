@@ -11,7 +11,8 @@ CREATE TABLE IF NOT EXISTS users (
 	name TEXT NOT NULL,
 	created_at INTEGER NOT NULL,
 	language TEXT NOT NULL DEFAULT 'en',
-	settings_json TEXT NOT NULL DEFAULT '{}'
+	settings_json TEXT NOT NULL DEFAULT '{}',
+	is_admin INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS passkeys (
 	id TEXT PRIMARY KEY,
@@ -42,6 +43,7 @@ CREATE TABLE IF NOT EXISTS challenges (
 	id TEXT PRIMARY KEY,
 	challenge TEXT NOT NULL,
 	user_id TEXT,
+	data_json TEXT NOT NULL DEFAULT '{}',
 	expires_at INTEGER NOT NULL
 );
 

@@ -18,7 +18,7 @@ buildNpmPackage {
   };
 
   nodejs = nodejs_24;
-  npmDepsHash = "sha256-oYoyOXAuMiKu2ti1gyOyrXxLwSHeSpMNvZf3z0R65dQ=";
+  npmDepsHash = "sha256-k/pROPXM8enVyrkV43EDlXf+XufGff1AxMAX/VEzqOQ=";
 
   npmBuildScript = "build";
 
