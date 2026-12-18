@@ -19,8 +19,9 @@ Working name; easy to change.
   few new ones. Looked-up words become Anki cards with the text's sentence.
 - **Shared, anonymously.** Every text goes into a public library. Nobody can see
   who generated what. Tags (genre, topics, content flags) let readers filter.
-- **Any model.** Text generation and explanations go through a provider layer
-  (Anthropic, OpenAI-compatible APIs, local models).
+- **Any model, the user's own.** People run their own models locally or bring
+  their own API keys. Model calls happen in the user's browser; the host pays
+  for no model use and holds no keys.
 
 ## Non-goals (for now)
 
@@ -32,8 +33,13 @@ Working name; easy to change.
 ## Stack and hosting
 
 Same shape as qify: SvelteKit (adapter-node), SQLite (`node:sqlite`), packaged
-with Nix and run as a systemd service behind nginx. Accounts with email or
-passkey login (exact method open).
+with Nix and run as a systemd service behind nginx.
+
+**Accounts** use an auth library inside the app (Auth.js or better-auth, to be
+picked when building), not a separate identity service such as Ory Kratos,
+which would be more moving parts than a small self-hosted app needs. Login with
+passkeys plus a printed recovery code; email magic links later if wanted
+(needs SMTP).
 
 ## Reaching the learner's Anki
 
@@ -102,6 +108,11 @@ From the requester's learner model:
 - **Length:** from their level and recent reading speed.
 
 ### Generate, check, repair
+
+The **server** plans, splits, checks and stores; the **browser** calls the model.
+The loop: server sends the plan, browser asks the model, browser posts the
+result, server checks it and either accepts it or returns repair instructions
+for the browser to send back to the model.
 
 1. **Generate.** The model gets the plan and the allowed words, and is told to
    write naturally. It returns, as structured output: the text, the names it
@@ -177,7 +188,9 @@ The flags exist so the library stays usable whatever the models write.
 - **Explain a sentence:** structure, grammar and meaning, on request.
 - **Pinyin and translation** per sentence, hidden by default; their use is
   logged for the difficulty controller.
-- **Highlights:** the requester's new words, off by default for other readers.
+- **Highlights:** words new to *this reader*, worked out from their own
+  learner model (for the requester, these are the planned new words). A
+  text's plan is never shown to anyone else.
 - **Vocabulary list** beside the text: every word with pinyin, gloss and HSK
   level, sorted for this reader (new to them, learning, known), with names
   and solid words filterable.
@@ -188,9 +201,18 @@ The flags exist so the library stays usable whatever the models write.
 
 ## Models
 
-- A provider layer with one interface: generate (structured output), explain,
-  tag. Implementations for Anthropic, OpenAI-compatible APIs (also covers
-  Ollama, llama.cpp, Qwen, DeepSeek) and maybe others.
+- **In the browser.** A provider layer with one interface: generate
+  (structured output), explain, tag. Implementations for Anthropic,
+  OpenAI-compatible APIs (also covers Ollama, llama.cpp, Qwen, DeepSeek) and
+  maybe others. Keys are stored only in the browser.
+- **Local models** need cross-origin requests allowed (Ollama:
+  `OLLAMA_ORIGINS`). Cloud providers that refuse browser calls can go through
+  a small pass-through proxy on the server that never stores the key.
+- **Trust.** The server can't prove a model wrote a submitted text. It
+  re-splits and re-checks everything itself, so word lists and coverage stay
+  honest; tags from the user's model could be faked, so the library has a
+  report button, and the host can switch on a server-side tagging pass if
+  spam appears.
 - Defaults chosen by measurement, not guess: a small test set of real plans run
   through Haiku 5.5, Sonnet 5.5 and a Chinese-first model, comparing pass rate
   on the first try, repair rounds, cost, and naturalness (judged by a native-
@@ -209,7 +231,7 @@ The flags exist so the library stays usable whatever the models write.
 - `texts` (id, body, pinyin, model, created_day, length, metrics);
   `text_tokens` (text, position, word, is_name); `text_vocab` (text, word,
   pinyin, gloss, hsk, frequency); `text_tags` (text, kind, value, level).
-- `generations` (private: user, text, plan, attempts, cost) — never exposed.
+- `generations` (private: user, text, plan, attempts, model) — never exposed.
 - `dictionary` (CC-CEDICT), `builtin_lists` (HSK 3.0, frequency).
 
 ## Build order
@@ -225,8 +247,7 @@ The flags exist so the library stays usable whatever the models write.
 
 ## Open questions
 
-- Login method (email magic link, passkeys, or both).
-- Quotas and who pays for generation (per-user API keys, or the host's key with
-  limits).
+- Auth library: Auth.js or better-auth.
+- Limits on submissions per user (spam), since generation costs the host
+  nothing.
 - Which frequency lists to ship (licences).
-- Whether readers other than the requester see the requester's highlights.
