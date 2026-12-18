@@ -85,8 +85,9 @@ Where new words come from, in the user's order of preference:
 2. **Built-in lists.** HSK 3.0 levels, and frequency lists that go past HSK.
 3. **Their Anki decks.** New, not-yet-started cards, in deck order.
 
-The planner takes the first words in the chosen list that the user does not
-know yet, skipping words they have marked "not interested".
+The planner takes the next words in the chosen list that the user does not
+know yet as a pool (see Plan), skipping words they have marked "not
+interested"; the user can remove words from the pool before writing.
 
 ## Writing a text
 
@@ -101,8 +102,12 @@ list to draw from. Optionally a model.
 From the requester's learner model:
 
 - **Coverage target:** 95–98%, adjusted by the difficulty controller.
-- **New words:** a few from their "learn next" list (more for longer texts),
-  preferring words built from known characters.
+- **New-word pool, not fixed words:** the next 10–12 words in their "learn
+  next" list that they don't know yet (more for longer texts), with a target
+  of how many to use, about 3–5. The model uses the ones that fit the story
+  naturally and skips awkward ones; the check accepts any number of pool
+  words in the target range. Unused pool words stay first in line next
+  time. The reader shows the words that were actually used.
 - **Consolidation:** several learning and recently lapsed words, preferring ones
   due soon.
 - **Allowed vocabulary:** their known and seen words, sent to the model.
@@ -144,8 +149,9 @@ for the browser to send back to the model.
    **Integrity:** with the 【】 marks and section breaks removed, the result
    must equal the text exactly; the number of translations must equal the
    number of sections; very long sections are flagged.
-3. **Check.** Coverage for the requester (names excluded), the planned new words
-   present, no unplanned unknown words beyond the budget, and a length check.
+3. **Check.** Coverage for the requester (names excluded), the number of
+   pool words used within the target range, no unplanned unknown words beyond
+   the budget, and a length check.
 4. **Repair.** Send back only the failing sentences with the words to avoid
    ("rewrite these without 措施 and 顺利"). Up to two or three rounds; if it
    still fails, keep the best attempt if it is within 1–2 points of the target,
