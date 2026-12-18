@@ -52,21 +52,33 @@ matching work whatever the source and whenever Anki is closed. The user
 chooses which field holds the word (like anki-bar's field mappings), with
 presets for common decks and the Wordfinch note type.
 
-1. **AnkiConnect, from the browser** (Anki desktop). The page calls AnkiConnect
-   on the user's machine (they add the site's origin to its
-   `webCorsOriginList` once). Credentials never leave their machine. Only
-   works while Anki desktop is open.
-2. **A self-hosted Anki sync server** (advanced; any device, Anki closed).
-   Anki ships an official sync server (`anki --syncserver`, or
-   `python -m anki.syncserver`); Anki desktop, AnkiDroid and AnkiMobile can be
-   pointed at it instead of AnkiWeb. If a user syncs to a server that duwu can
-   read (the same machine, or one they run), duwu reads card states from it.
-   This replaces AnkiWeb for that profile, so it suits technical users only.
-   **Not AnkiWeb:** its terms allow access only from the approved clients
-   (Anki, AnkiMobile, AnkiDroid, AnkiUniversal) and say "AnkiWeb does not
-   currently allow access from browser extensions or other third-party
-   clients. Instead, please use AnkiConnect", so duwu never syncs with
-   AnkiWeb on a user's behalf.
+The user points duwu at **their own Anki**, by address:
+
+1. **AnkiConnect.** Either local (`http://localhost:8765`, called from the
+   user's browser while Anki desktop is open; they add the site's origin to
+   AnkiConnect's `webCorsOriginList` once), or remote: an AnkiConnect the user
+   exposes themselves (e.g. Anki desktop on an always-on home machine behind an
+   HTTPS reverse proxy), which duwu's server calls directly. A remote
+   AnkiConnect must have its API key set, since it gives full control of the
+   collection; duwu stores the key encrypted.
+2. **Their own sync server** (Anki's official `anki-sync-server`, which Anki
+   desktop, AnkiDroid and AnkiMobile can sync with instead of AnkiWeb). The
+   user gives its address and login; duwu becomes one more, read-only sync
+   client: it keeps its own copy of the collection, syncs incrementally,
+   downloads in full when the user's apps do a full upload, never uploads,
+   and skips media. The protocol is handled by Anki's `anki` Python package in
+   a small helper beside the Node app, kept in step with the server version.
+   The login can also write, and sync servers have no read-only users, so it
+   is stored encrypted, used only to download, and the user is told so.
+   (The `anki` package is AGPL-3.0: simplest if duwu is open source under an
+   AGPL-compatible licence.)
+
+**Never AnkiWeb.** Its terms allow access only from the approved clients
+(Anki, AnkiMobile, AnkiDroid, AnkiUniversal) and say "AnkiWeb does not
+currently allow access from browser extensions or other third-party
+clients. Instead, please use AnkiConnect". duwu refuses addresses on
+`ankiweb.net` (including its sync hosts).
+
 3. **Upload an export** (any Anki app: desktop, AnkiDroid, AnkiMobile). The
    user exports a deck or collection package and uploads it; the server reads
    the card states and discards the file. Manual, and stale until the next

@@ -20,7 +20,7 @@ Unlike graded-reader apps with a fixed catalogue by HSK level, each text here is
 
 ## Operating Context
 
-- Anki through AnkiConnect (desktop), a self-hosted Anki sync server (advanced), an uploaded export, or no Anki at all; a snapshot of word states kept on the server. Never AnkiWeb directly: its terms allow only the official clients.
+- Users point duwu at their own Anki: an AnkiConnect address (local or one they expose) or their own Anki sync server; or upload an export, or use no Anki. A snapshot of word states is kept on the server. Never AnkiWeb: its terms allow only the official clients.
 - Models called from the browser (local models or the user's own API key); the host pays only for a cheap quality review before library publishing.
 - Hosted like the owner's other app qify: SvelteKit, SQLite, Nix, systemd behind nginx. Passkey login.
 - Architecture and data design: docs/architecture.md.
@@ -32,6 +32,7 @@ Unlike graded-reader apps with a fixed catalogue by HSK level, each text here is
 - Anonymity: no one can see who generated which text.
 - Library texts carry tags: genre, topics, content flags (sexual content, violence, strong language, drugs and alcohol, self-harm, disturbing themes) with none/mild/strong levels; "strong" hidden until a reader turns it on.
 - Highlights of new words are computed for the person reading, never from someone else's plan.
+- Licence: the sync-server helper uses Anki's AGPL-3.0 library, so duwu is easiest as AGPL-compatible open source.
 - Undecided: auth library, exact submission limits and quality bar, which frequency lists can ship.
 
 ## Brand Commitments
