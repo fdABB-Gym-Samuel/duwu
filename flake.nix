@@ -25,6 +25,8 @@
         duwu-sync = duwuSync pkgs;
       });
 
+      nixosModules.default = import ./nix/module.nix self;
+
       devShells = forAll (pkgs: {
         default = pkgs.mkShell {
           packages = [ pkgs.nodejs_24 pkgs.sqlite (ankiPython pkgs) pkgs.anki-sync-server (duwuSync pkgs) ];
@@ -53,6 +55,8 @@
             '';
             installPhase = "touch $out";
           };
+
+          vm = import ./nix/vm-test.nix self { inherit pkgs; };
 
           # The sync-server client against a real anki-sync-server.
           sync-helper = pkgs.runCommand "duwu-sync-helper-test" {

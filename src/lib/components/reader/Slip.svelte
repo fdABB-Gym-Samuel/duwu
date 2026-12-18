@@ -1,6 +1,7 @@
 
 <script lang="ts">
-	import { Sparkles, Plus, Check, X } from '@lucide/svelte';
+	import { Sparkles, Plus, Check, X, Volume2 } from '@lucide/svelte';
+	import { canSpeak, speak } from '../../client/speech';
 	import { api, message } from '../../client/api';
 	import { callerForRole } from '../../client/models';
 	import { addCard } from '../../client/anki';
@@ -99,7 +100,10 @@
 <aside class="slip" aria-label="Dictionary">
 	<button class="close" onclick={onclose} aria-label="Close"><X size={16} /></button>
 	<div class="hw">{word}</div>
-	<div class="py">{pinyin}</div>
+	<div class="py">
+		{pinyin}
+		{#if canSpeak()}<button class="say" onclick={() => speak(word, { rate: 0.8 })} aria-label="Say {word}"><Volume2 size={16} /></button>{/if}
+	</div>
 	<p class="tags"><span>{#if hsk}HSK {hsk === 7 ? '7–9' : hsk} · {/if}{LEVEL[level] ?? level}</span></p>
 	{#if loading}
 		<p class="muted">…</p>
@@ -162,6 +166,14 @@
 		font-weight: 500;
 		font-size: 18px;
 		color: var(--red);
+	}
+	.say {
+		border: none;
+		background: none;
+		color: var(--red);
+		cursor: pointer;
+		padding: 2px 4px;
+		vertical-align: -3px;
 	}
 	.tags span {
 		display: inline-block;

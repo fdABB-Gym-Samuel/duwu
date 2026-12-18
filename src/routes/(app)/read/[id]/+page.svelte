@@ -2,7 +2,8 @@
 <script lang="ts">
 	import { onMount, tick } from 'svelte';
 	import { invalidateAll } from '$app/navigation';
-	import { ArrowLeft, Bookmark, BookmarkCheck, Flag, Sparkles } from '@lucide/svelte';
+	import { ArrowLeft, Bookmark, BookmarkCheck, Flag, Sparkles, Volume2, Square } from '@lucide/svelte';
+	import { canSpeak, speak, stopSpeaking } from '../../../../lib/client/speech';
 	import Slip from '../../../../lib/components/reader/Slip.svelte';
 	import { api, message } from '../../../../lib/client/api';
 	import { callerForRole } from '../../../../lib/client/models';
@@ -138,6 +139,7 @@
 			clearInterval(timer);
 			clearInterval(save);
 			seen.disconnect();
+			stopSpeaking();
 			document.removeEventListener('visibilitychange', hide);
 			window.removeEventListener('resize', placeFlag);
 			sendProgress(true);
@@ -166,6 +168,27 @@
 			section = Math.max(0, (section ?? 1) - 1);
 		} else return;
 		e.preventDefault();
+	}
+
+	// ---- Reading aloud: the selected sentence, or from it to the end ----
+	let speaking = $state(false);
+	let speechOk = $state(false);
+	onMount(() => (speechOk = canSpeak()));
+
+	function readAloud() {
+		if (speaking) {
+			stopSpeaking();
+			speaking = false;
+			return;
+		}
+		let i = section ?? 0;
+		speaking = true;
+		const next = () => {
+			if (!speaking || i >= text.sections.length) return void (speaking = false);
+			section = i;
+			speak(sectionText(i).replace(/\n/g, ''), { onend: () => (i++, next()) });
+		};
+		next();
 	}
 
 	// ---- Finishing, saving, sharing ----
@@ -265,6 +288,11 @@
 	<a href="/library"><ArrowLeft size={15} /> 书架 Library</a>
 	{#if genre}<span>·</span><span>{GENRE_ZH[genre] ?? ''} {genre}</span>{/if}
 	<span class="spacer"></span>
+	{#if speechOk}
+		<button class="icon" onclick={readAloud} aria-pressed={speaking} aria-label={speaking ? 'Stop reading aloud' : 'Read aloud'} title={speaking ? 'Stop' : 'Read aloud from the selected sentence'}>
+			{#if speaking}<Square size={17} />{:else}<Volume2 size={18} />{/if}
+		</button>
+	{/if}
 	<button class="icon" onclick={toggleSave} aria-pressed={saved} aria-label={saved ? 'Saved' : 'Save for later'} title={saved ? 'Saved' : 'Save for later'}>
 		{#if saved}<BookmarkCheck size={18} />{:else}<Bookmark size={18} />{/if}
 	</button>
