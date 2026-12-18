@@ -1,5 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
-import type { Level } from '../text/coverage';
+import { Knowledge, type Level } from '../text/coverage';
 import { wordLevels } from '../learner/knowledge';
 import { adjustDifficulty, DEFAULT_DIFFICULTY } from '../plan/plan';
 import type { GrammarNote } from '../../generate/schema';
@@ -62,8 +62,8 @@ export function readText(db: DatabaseSync, userId: string, textId: string, now =
 		language: string;
 		created_day: string;
 	};
-	const { levels } = wordLevels(db, userId, now);
-	const level = (w: string): Level => levels.get(w) ?? 'unknown';
+	const k = new Knowledge(wordLevels(db, userId, now).levels);
+	const level = (w: string): Level => k.readingLevel(w);
 	const sections = db
 		.prepare(
 			`SELECT s.start, s.end, COALESCE(tr.translation, '') AS translation FROM text_sections s

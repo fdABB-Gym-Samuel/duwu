@@ -26,6 +26,12 @@ export class Knowledge {
 		return COVERED.has(this.level(word));
 	}
 
+	/** The level a reader effectively has: a word made of covered parts (一家, 不是) reads as known. */
+	readingLevel(word: string): Level {
+		const l = this.level(word);
+		return l === 'unknown' && readableFromParts(word, this) ? 'known' : l;
+	}
+
 	/** A character the reader knows well, as part of a well-known word. */
 	knowsChar(c: string): boolean {
 		return this.chars.has(c);

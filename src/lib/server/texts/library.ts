@@ -3,6 +3,7 @@ import { GENRES, FLAGS, type FlagLevel } from '../../generate/genres';
 import { GRAMMAR_SCHEMA, REVIEW_SCHEMA, type GrammarNote, type ModelRequest, type ReviewResult } from '../../generate/schema';
 import type { Caller } from '../../generate/providers';
 import { wordLevels } from '../learner/knowledge';
+import { Knowledge } from '../text/coverage';
 import { languageName } from '../generate/prompt';
 import { isGenerator, TextError } from './read';
 
@@ -215,7 +216,7 @@ export function library(db: DatabaseSync, userId: string, f: LibraryFilter = {},
 		if (!vocab.has(v.text_id)) vocab.set(v.text_id, []);
 		vocab.get(v.text_id)!.push({ word: v.word, count: Number(v.count) });
 	}
-	const { levels } = wordLevels(db, userId, now);
+	const k = new Knowledge(wordLevels(db, userId, now).levels);
 	const allow = new Set(f.allowStrong ?? []);
 	const hide = new Set(f.hide ?? []);
 	const out: LibraryEntry[] = [];
@@ -232,8 +233,7 @@ export function library(db: DatabaseSync, userId: string, f: LibraryFilter = {},
 		let newWords = 0;
 		for (const v of vocab.get(t.id) ?? []) {
 			total += v.count;
-			const l = levels.get(v.word);
-			if (l && l !== 'unknown') covered += v.count;
+			if (k.readingLevel(v.word) !== 'unknown') covered += v.count;
 			else newWords++;
 		}
 		out.push({

@@ -3,11 +3,8 @@ import type { Plan } from '../plan/plan';
 
 /** The prompts for writing a text and repairing it. */
 
-const LANGUAGE_NAMES: Record<string, string> = { en: 'English', sv: 'Swedish', de: 'German', fr: 'French', es: 'Spanish' };
-
-export function languageName(code: string): string {
-	return LANGUAGE_NAMES[code] ?? code;
-}
+export { languageNameOf as languageName } from '../../languages';
+import { languageNameOf as languageName } from '../../languages';
 
 export const WRITER_SYSTEM = `You write short Chinese texts for one learner of Mandarin to read.
 

@@ -18,6 +18,10 @@
 	},
 	"dependencies": {
 		"@anthropic-ai/sdk": "^1.23.0",
+		"@fontsource/inter-tight": "^5.3.1",
+		"@fontsource/noto-sans-sc": "^5.3.2",
+		"@fontsource/noto-serif-sc": "^5.3.2",
+		"@lucide/svelte": "^1.94.0",
 		"@simplewebauthn/browser": "^14.2.0",
 		"@simplewebauthn/server": "^14.2.1",
 		"fflate": "^0.8.4",

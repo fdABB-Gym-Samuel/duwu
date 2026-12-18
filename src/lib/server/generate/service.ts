@@ -49,6 +49,15 @@ function userDifficulty(db: DatabaseSync, userId: string): Difficulty {
 	return typeof s.targetCoverage === 'number' ? { targetCoverage: s.targetCoverage } : DEFAULT_DIFFICULTY;
 }
 
+/** The plan a request would get, without starting anything (for the write form's preview). */
+export function preview(ctx: Context, userId: string, req: Request): Plan {
+	const list = listWords(ctx.db, userId, req.listId);
+	if (!list) throw new GenerationError('That word list does not exist');
+	const { levels, notInterested } = wordLevels(ctx.db, userId);
+	const k = new Knowledge(levels);
+	return makePlan(req, list, levels, notInterested, (c) => k.knowsChar(c), userDifficulty(ctx.db, userId));
+}
+
 export function start(ctx: Context, userId: string, req: Request, language: string): { generationId: string; request: ModelRequest; plan: Plan } {
 	const list = listWords(ctx.db, userId, req.listId);
 	if (!list) throw new GenerationError('That word list does not exist');

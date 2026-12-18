@@ -3,6 +3,7 @@ import { getApp } from '../../../../lib/server/app';
 import { ApiError, body, handle, requireUser } from '../../../../lib/server/api';
 import { markKnown, recordEvent, setMark, wordLevels, type Mark } from '../../../../lib/server/learner/knowledge';
 import { listWords } from '../../../../lib/server/lists';
+import { Knowledge } from '../../../../lib/server/text/coverage';
 import { numberedToMarks } from '../../../../lib/server/text/pinyin';
 
 const HAN = /^\p{Script=Han}{1,12}$/u;
@@ -26,7 +27,7 @@ export const POST = ({ params, request, locals }) =>
 				if (!word || word.length > 20) throw new ApiError('Invalid word');
 				const entries = app.dict.lookup(word).map((e) => ({ ...e, pinyinMarks: numberedToMarks(e.pinyin) }));
 				if (HAN.test(word)) recordEvent(app.db, user.id, word, 'lookup', textId, app.now());
-				return json({ word, entries, level: wordLevels(app.db, user.id, app.now()).levels.get(word) ?? 'unknown', hsk: app.hsk.get(word) ?? null });
+				return json({ word, entries, level: new Knowledge(wordLevels(app.db, user.id, app.now()).levels).readingLevel(word), hsk: app.hsk.get(word) ?? null });
 			}
 			case 'event': {
 				if (!HAN.test(word) || !['explain', 'card', 'translate'].includes(String(b.kind))) throw new ApiError('Invalid event');

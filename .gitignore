@@ -11,3 +11,5 @@ vite.config.ts.timestamp-*
 # Design tool: briefs are kept, generated sketches and captures are not
 .impeccable/mocks/
 .impeccable/review/
+*.db-*
+dev-collections/
