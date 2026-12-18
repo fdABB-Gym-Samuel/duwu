@@ -20,8 +20,9 @@ Working name; easy to change.
 - **Shared, anonymously.** Every text goes into a public library. Nobody can see
   who generated what. Tags (genre, topics, content flags) let readers filter.
 - **Any model, the user's own.** People run their own models locally or bring
-  their own API keys. Model calls happen in the user's browser; the host pays
-  for no model use and holds no keys.
+  their own API keys. Model calls happen in the user's browser and the host
+  holds no keys; the host pays only for a cheap quality review of texts going
+  into the library.
 
 ## Non-goals (for now)
 
@@ -143,7 +144,32 @@ target coverage and the new-word count move a step at a time towards "right".
 
 ## The library
 
-- **Every text is public** once it passes the checks, with an anonymous id.
+### From your reading to the library
+
+A new text goes straight into its **requester's own reading**: they asked for
+it. It enters the **shared library** only after three layers of checks. Who or
+what wrote it is not checked (it can't be proved, and a good human-written text
+is fine); its quality and tags are.
+
+1. **Free checks, on the server, for every text:** mostly Chinese characters,
+   no Latin spam or links, words that exist in the dictionary, no repetition
+   loops or copied sentences, not a near-duplicate of a library text, sensible
+   sentence lengths, and the vocabulary checks above.
+2. **A quality and tagging review, on the host's key**, before publishing: a
+   small model grades naturalness, grammar, coherence and errors, and sets the
+   tags and content flags itself (the submitter's tags are only a suggestion).
+   Texts below the bar stay private. Cost is tiny: on Claude Haiku 5.5
+   ($0.10 / $0.50 per million tokens in / out), about 1,500 tokens in and 200
+   out is roughly $0.0003 per text, about $3 per 10,000 texts.
+3. **Readers, after publishing:** ratings, how often a text is finished, and
+   reports. Texts that do badly sink in suggestions; reported ones are
+   re-reviewed or pulled.
+
+A per-user daily limit on library submissions keeps spam down.
+
+### In the library
+
+- **Every text is public** once it passes the review, with an anonymous id.
 - **Who generated what is secret.** The `texts` table has no user column; the
   link lives only in a private `generations` table, used for "my texts" and
   quotas, and never sent to any other user. No author name, avatar or profile
@@ -155,8 +181,8 @@ target coverage and the new-word count move a step at a time towards "right".
 
 ## Tags
 
-Every text gets tags from a **separate tagging call** (a small model with
-structured output), not from the generator's own word:
+Every library text gets tags from the **host's review** (a small model with
+structured output), not from the submitter's model:
 
 - **Genre:** slice of life, fairy tale, mystery, romance, science fiction,
   fantasy, horror, humour, dialogue, letter or diary, news-style, essay, poem.
@@ -208,11 +234,10 @@ The flags exist so the library stays usable whatever the models write.
 - **Local models** need cross-origin requests allowed (Ollama:
   `OLLAMA_ORIGINS`). Cloud providers that refuse browser calls can go through
   a small pass-through proxy on the server that never stores the key.
-- **Trust.** The server can't prove a model wrote a submitted text. It
-  re-splits and re-checks everything itself, so word lists and coverage stay
-  honest; tags from the user's model could be faked, so the library has a
-  report button, and the host can switch on a server-side tagging pass if
-  spam appears.
+- **Trust.** The server can't prove a model wrote a submitted text, and
+  doesn't try: it re-splits and re-checks everything itself, and the host's
+  review (see "From your reading to the library") grades quality and sets the
+  tags. That review is the only model call the host pays for.
 - Defaults chosen by measurement, not guess: a small test set of real plans run
   through Haiku 5.5, Sonnet 5.5 and a Chinese-first model, comparing pass rate
   on the first try, repair rounds, cost, and naturalness (judged by a native-
@@ -241,13 +266,13 @@ The flags exist so the library stays usable whatever the models write.
 3. Generate–check–repair loop behind the provider layer, plus the model test
    set (spends a little API money; agree the budget first).
 4. Reader page: text, tap-to-look-up, vocabulary list, AI explain.
-5. Library: anonymity, tagging, coverage-based suggestions, filters.
+5. Library: free checks, host review and tagging, anonymity, coverage-based
+   suggestions, filters, ratings and reports.
 6. "Learn next" lists, card creation, difficulty controller.
 7. Audio.
 
 ## Open questions
 
 - Auth library: Auth.js or better-auth.
-- Limits on submissions per user (spam), since generation costs the host
-  nothing.
+- The exact library submission limit per user, and the quality bar.
 - Which frequency lists to ship (licences).
