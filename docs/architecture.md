@@ -56,13 +56,17 @@ presets for common decks and the Wordfinch note type.
    on the user's machine (they add the site's origin to its
    `webCorsOriginList` once). Credentials never leave their machine. Only
    works while Anki desktop is open.
-2. **AnkiWeb sync, on the server** (any device, including phones, with Anki
-   closed). The server syncs a copy of the collection from AnkiWeb with Anki's
-   own Python library, as anki-bar's helper does, in a small Python sidecar
-   next to the Node app. The user logs in once; only the sync key AnkiWeb
-   returns is kept, encrypted, never the password. The server holds a copy of
-   the collection, so this is opt-in and explained as such. Check AnkiWeb's
-   terms on third-party access before offering it to the public.
+2. **A self-hosted Anki sync server** (advanced; any device, Anki closed).
+   Anki ships an official sync server (`anki --syncserver`, or
+   `python -m anki.syncserver`); Anki desktop, AnkiDroid and AnkiMobile can be
+   pointed at it instead of AnkiWeb. If a user syncs to a server that duwu can
+   read (the same machine, or one they run), duwu reads card states from it.
+   This replaces AnkiWeb for that profile, so it suits technical users only.
+   **Not AnkiWeb:** its terms allow access only from the approved clients
+   (Anki, AnkiMobile, AnkiDroid, AnkiUniversal) and say "AnkiWeb does not
+   currently allow access from browser extensions or other third-party
+   clients. Instead, please use AnkiConnect", so duwu never syncs with
+   AnkiWeb on a user's behalf.
 3. **Upload an export** (any Anki app: desktop, AnkiDroid, AnkiMobile). The
    user exports a deck or collection package and uploads it; the server reads
    the card states and discards the file. Manual, and stale until the next
@@ -71,7 +75,9 @@ presets for common decks and the Wordfinch note type.
    unknown while reading. Also for people who don't use Anki.
 
 Sources can be combined (e.g. AnkiConnect at the desk, an upload from the
-phone); the newest data for a word wins.
+phone); the newest data for a word wins. Because the snapshot persists, a user
+who syncs through AnkiConnect at their desk can keep reading on their phone
+with up-to-date planning until their words change much.
 
 ## The learner model
 
@@ -331,6 +337,5 @@ The flags exist so the library stays usable whatever the models write.
 ## Open questions
 
 - Auth library: Auth.js or better-auth.
-- AnkiWeb's terms on third-party sync before AnkiWeb sync is offered publicly.
 - The exact library submission limit per user, and the quality bar.
 - Which frequency lists to ship (licences).
