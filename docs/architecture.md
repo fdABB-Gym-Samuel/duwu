@@ -116,15 +116,29 @@ result, server checks it and either accepts it or returns repair instructions
 for the browser to send back to the model.
 
 1. **Generate.** The model gets the plan and the allowed words, and is told to
-   write naturally. It returns, as structured output: the text, the names it
-   used, multi-character words it meant as units, and pinyin for the whole
-   text.
-2. **Split into words.** A dictionary-based splitter (jieba-style) with
-   CC-CEDICT, the built-in lists and the requester's Anki words as its word
-   list. The model's notes fix what the splitter is bad at:
-   - names become single tokens, marked as names, and count as free;
-   - a model-declared word that is in the dictionary overrides the splitter;
-   - a declared word not in the dictionary is flagged, not trusted.
+   write naturally. It returns, as structured output:
+   - **sections:** the text divided into reading sections (a sentence, or a
+     few short clauses that belong together), in order;
+   - **translations:** one per section, in the requester's language;
+   - **names** marked inline as 【小林】 (two characters per name, close to
+     free), and optionally a short list of words it used on purpose that may
+     not be in the dictionary;
+   - optionally pinyin for the whole text (for characters with several
+     readings, and later for text-to-speech).
+2. **Split into words.** jieba, with CC-CEDICT, the built-in lists and the
+   requester's Anki words as its word list, is the source of truth for word
+   boundaries. The model's names are accepted after checking they occur in the
+   text and become single tokens marked as names, counting as free; its list
+   of deliberate words only overrides jieba where the word is in the
+   dictionary. The model does not split the whole text: its splits would vary
+   between texts and models (breaking shared vocabulary lists), would not line
+   up with Anki's dictionary units (breaking coverage), would cost about a
+   third to a half more output, and the server has to split the text itself
+   anyway because submitted texts are untrusted. A full model split may be
+   added later as a hint only if tests show jieba failing beyond names.
+   **Integrity:** with the 【】 marks and section breaks removed, the result
+   must equal the text exactly; the number of translations must equal the
+   number of sections.
 3. **Check.** Coverage for the requester (names excluded), the planned new words
    present, no unplanned unknown words beyond the budget, and a length check.
 4. **Repair.** Send back only the failing sentences with the words to avoid
@@ -212,8 +226,13 @@ The flags exist so the library stays usable whatever the models write.
   knowledge level for this reader, then "explain in context" (AI: this word in
   this sentence, nuance, alternatives). AI output is labelled as AI.
 - **Explain a sentence:** structure, grammar and meaning, on request.
-- **Pinyin and translation** per sentence, hidden by default; their use is
+- **Translations, like Du Chinese.** Tapping a word also lights up its
+  section and shows that section's translation in the dictionary slip. A 译
+  switch shows every translation under its section. Translations come from
+  generation (requester's language); a reader in another language gets one
+  made by their own model on first request, stored for everyone. Their use is
   logged for the difficulty controller.
+- **Pinyin** per section or for the whole text, hidden by default.
 - **Highlights:** words new to *this reader*, worked out from their own
   learner model (for the requester, these are the planned new words). A
   text's plan is never shown to anyone else.
@@ -254,6 +273,8 @@ The flags exist so the library stays usable whatever the models write.
 - `lists` (owner or built-in, name, public?), `list_words` (list, rank, word,
   pinyin, gloss).
 - `texts` (id, body, pinyin, model, created_day, length, metrics);
+  `text_sections` (text, position, start, end); `section_translations`
+  (text, position, language, translation);
   `text_tokens` (text, position, word, is_name); `text_vocab` (text, word,
   pinyin, gloss, hsk, frequency); `text_tags` (text, kind, value, level).
 - `generations` (private: user, text, plan, attempts, model) — never exposed.
