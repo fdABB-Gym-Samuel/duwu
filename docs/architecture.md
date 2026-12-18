@@ -70,7 +70,7 @@ The user points duwu at **their own Anki**, by address:
    a small helper beside the Node app, kept in step with the server version.
    The login can also write, and sync servers have no read-only users, so it
    is stored encrypted, used only to download, and the user is told so.
-   (The `anki` package is AGPL-3.0; duwu is open source, so this is fine.)
+   (The `anki` package is AGPL-3.0; duwu is Unlicense, and the helper combined with that package follows the AGPL, chiefly offering the source; see LICENSE.)
 
 **AnkiWeb: allowed, with a warning.** If the address is on `ankiweb.net`
 (including its sync hosts), duwu warns before connecting that AnkiWeb's terms

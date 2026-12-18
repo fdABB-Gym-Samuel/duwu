@@ -32,7 +32,7 @@ Unlike graded-reader apps with a fixed catalogue by HSK level, each text here is
 - Anonymity: no one can see who generated which text.
 - Library texts carry tags: genre, topics, content flags (sexual content, violence, strong language, drugs and alcohol, self-harm, disturbing themes) with none/mild/strong levels; "strong" hidden until a reader turns it on.
 - Highlights of new words are computed for the person reading, never from someone else's plan.
-- Open source, all of it. The sync-server helper uses Anki's AGPL-3.0 library.
+- Open source, all of it, under the Unlicense. The sync-server helper uses Anki's AGPL-3.0 library, so that combination follows the AGPL (see LICENSE).
 - Undecided: auth library, exact submission limits and quality bar, which frequency lists can ship.
 
 ## Brand Commitments
