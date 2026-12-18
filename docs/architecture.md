@@ -135,9 +135,14 @@ for the browser to send back to the model.
      not be in the dictionary;
    - optionally pinyin for the whole text (for characters with several
      readings, and later for text-to-speech).
-2. **Split into words.** jieba, with CC-CEDICT, the built-in lists and the
-   requester's Anki words as its word list, is the source of truth for word
-   boundaries. The model's names are accepted after checking they occur in the
+2. **Split into words.** jieba is the source of truth for word boundaries.
+   Its word list is shared by the whole server (jieba's dictionary, CC-CEDICT
+   words it lacks at a low frequency, and accepted model-declared words), never
+   per reader, so a text splits the same way for everyone. Its guesser (HMM)
+   is off: every multi-character token is a dictionary word, and anything
+   unknown falls apart into characters. jieba lists number-and-measure phrases
+   as words (一碗, 一个五十多岁); coverage treats a word as readable when it
+   splits completely into words the reader knows. The model's names are accepted after checking they occur in the
    text and become single tokens marked as names, counting as free; its list
    of deliberate words only overrides jieba where the word is in the
    dictionary. The model does not split the whole text: its splits would vary
@@ -295,7 +300,8 @@ The flags exist so the library stays usable whatever the models write.
 
 ## Build order
 
-1. Dictionary, splitter and coverage checker, with tests on real text.
+1. Dictionary, splitter and coverage checker, with tests on real text. (Done:
+   src/lib/server/text/.)
 2. Learner model from an AnkiConnect snapshot.
 3. Generate–check–repair loop behind the provider layer, plus the model test
    set (spends a little API money; agree the budget first).
