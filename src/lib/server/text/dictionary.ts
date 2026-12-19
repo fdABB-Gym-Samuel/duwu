@@ -60,6 +60,26 @@ export class Dictionary {
 		return this.bySimp.has(word);
 	}
 
+	/**
+	 * A string the dictionary doesn't list as one word, split into the fewest
+	 * words it does list (五张 → 五 + 张, 一个五十多岁 → 一个 + 五十 + 多 + 岁).
+	 * Single characters always count, so this always splits.
+	 */
+	split(text: string): string[] {
+		const chars = [...text];
+		const best: (string[] | null)[] = [[]];
+		for (let i = 1; i <= chars.length; i++) {
+			best[i] = null;
+			for (let j = Math.max(0, i - 8); j < i; j++) {
+				const prev = best[j];
+				const piece = chars.slice(j, i).join('');
+				if (!prev || (i - j > 1 && !this.has(piece))) continue;
+				if (!best[i] || prev.length + 1 < best[i]!.length) best[i] = [...prev, piece];
+			}
+		}
+		return best[chars.length] ?? chars;
+	}
+
 	lookup(word: string): Entry[] {
 		return this.bySimp.get(word) ?? [];
 	}

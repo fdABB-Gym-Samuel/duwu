@@ -101,8 +101,8 @@ Per user and word, a **knowledge level**:
 | solid | review, long interval, few lapses | lookups pull it down |
 | known | review | |
 | learning | learning or relearning, short interval | |
-| seen | in a deck, not started; or met in duwu texts | |
-| unknown | not in any deck | |
+| seen | studied, then suspended; or met in an earlier chapter | |
+| unknown | not in any deck, or in a deck but never studied (a deck kept for later) | |
 
 - "Known or seen" counts towards the 95–98% target; "unknown" does not.
 - **Characters too.** A word made of characters the user knows well counts as

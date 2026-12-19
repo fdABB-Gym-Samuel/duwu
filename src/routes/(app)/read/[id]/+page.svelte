@@ -2,8 +2,10 @@
 <script lang="ts">
 	import { onMount, tick } from 'svelte';
 	import { invalidateAll } from '$app/navigation';
-	import { ArrowLeft, Bookmark, BookmarkCheck, Flag, Sparkles, Volume2, Square } from '@lucide/svelte';
+	import { ArrowLeft, Bookmark, BookmarkCheck, Flag, Sparkles, Volume2, Square, X } from '@lucide/svelte';
 	import { canSpeak, speak, stopSpeaking } from '../../../../lib/client/speech';
+	import Ask, { type Turn } from '../../../../lib/components/reader/Ask.svelte';
+	import { SvelteMap } from 'svelte/reactivity';
 	import Slip from '../../../../lib/components/reader/Slip.svelte';
 	import { api, message } from '../../../../lib/client/api';
 	import { callerForRole } from '../../../../lib/client/models';
@@ -18,8 +20,34 @@
 	type Tab = 'text' | 'words' | 'grammar';
 	let tab = $state<Tab>('text');
 	let all = $state(false);
-	let selected = $state<{ word: string; section: number } | null>(null);
+	let selected = $state<{ word: string; section: number; name?: boolean } | null>(null);
 	let section = $state<number | null>(null);
+	/** The sentence the reader is asking about, in the side panel. */
+	let asking = $state<number | null>(null);
+	/** Questions and answers so far, per word-in-sentence and per sentence, while the text is open. */
+	const threads = new SvelteMap<string, Turn[]>();
+
+	// What the side panel showed before, so the reader can go back to it.
+	type View = { kind: 'word'; word: string; section: number; name?: boolean } | { kind: 'sentence'; section: number };
+	let history = $state<View[]>([]);
+	const current = (): View | null =>
+		selected ? { kind: 'word', ...selected } : asking !== null ? { kind: 'sentence', section: asking } : null;
+	function show(v: View | null) {
+		selected = v?.kind === 'word' ? { word: v.word, section: v.section, name: v.name } : null;
+		asking = v?.kind === 'sentence' ? v.section : null;
+	}
+	function open(v: View) {
+		const cur = current();
+		if (cur && JSON.stringify(cur) !== JSON.stringify(v)) history = [...history.filter((h) => JSON.stringify(h) !== JSON.stringify(cur)), cur].slice(-20);
+		show(v);
+	}
+	function back() {
+		const prev = history.at(-1);
+		if (!prev) return;
+		history = history.slice(0, -1);
+		show(prev);
+	}
+	const viewName = (v: View) => (v.kind === 'word' ? v.word : sectionText(v.section).replace(/\n/g, '').slice(0, 12) + '…');
 	// Marks made while reading, shown at once.
 	let marks = $state<Record<string, string>>({});
 
@@ -62,16 +90,18 @@
 
 	function pick(t: ReaderToken, i: number) {
 		section = i;
-		if (t.kind !== 'word') {
+		if (t.kind !== 'word' && t.kind !== 'name') {
+			if (asking !== i) asking = null;
 			selected = null;
 			return;
 		}
-		selected = { word: t.text, section: i };
-		lookups++;
+		open({ kind: 'word', word: t.text, section: i, name: t.kind === 'name' });
+		if (t.kind === 'word') lookups++;
 	}
 
 	function pickSection(i: number) {
 		section = i;
+		if (asking !== i) asking = null;
 		translations++;
 	}
 
@@ -335,6 +365,7 @@
 			<span class="lab">译文</span>
 			{#if section !== null}
 				<p>{text.sections[section].translation}</p>
+				<button class="ask-it" onclick={() => section !== null && open({ kind: 'sentence', section })} aria-pressed={asking === section}><i>问</i> Ask about it</button>
 			{:else}
 				<p>Tap a word or a sentence; its translation appears here.</p>
 			{/if}
@@ -350,7 +381,7 @@
 				<div class="shengzi" aria-label="New words">
 					<span class="lab">生字</span>
 					{#each newWords.slice(0, 8) as w (w.word)}
-						<button class="box" onclick={() => (selected = { word: w.word, section: section ?? 0 })}>
+						<button class="box" onclick={() => open({ kind: 'word', word: w.word, section: section ?? 0 })}>
 							<i>{w.pinyin}</i>
 							<b>{#each [...w.word] as c, ci (ci)}<span>{c}</span>{/each}</b>
 						</button>
@@ -362,8 +393,9 @@
 				{#each text.sections as s, i (i)}
 					<div class="ts" data-sec={i}>
 						<p class="zh">
-							{#each sectionTokens(i) as t (t.start)}{#if t.kind === 'word'}<span
+							{#each sectionTokens(i) as t (t.start)}{#if t.kind === 'word' || t.kind === 'name'}<span
 										class="w {levelOf(t)}"
+										class:nm={t.kind === 'name'}
 										class:sel={selected?.word === t.text && selected.section === i}
 										role="button"
 										tabindex="-1"
@@ -386,8 +418,9 @@
 								aria-label="Sentence {piece.section + 1}"
 								onclick={(e) => e.target === e.currentTarget && pickSection(piece.section)}
 								onkeydown={(e) => e.key === 'Enter' && pickSection(piece.section)}
-								>{#each piece.tokens as t (t.start)}{#if t.kind === 'word'}<span
+								>{#each piece.tokens as t (t.start)}{#if t.kind === 'word' || t.kind === 'name'}<span
 											class="w {levelOf(t)}"
+											class:nm={t.kind === 'name'}
 											class:sel={selected?.word === t.text && selected.section === piece.section}
 											role="button"
 											tabindex="-1"
@@ -438,23 +471,47 @@
 				<Slip
 					word={selected.word}
 					sentence={sectionText(selected.section)}
+					translation={text.sections[selected.section]?.translation ?? ''}
+					body={text.body}
 					textId={text.id}
 					language={text.language}
 					ankiUrl={data.ankiUrl}
+					name={selected.name ?? false}
+					{threads}
+					onback={history.length ? back : null}
 					onclose={() => (selected = null)}
 					onmark={mark}
 				/>
+			{:else if asking !== null}
+				<aside class="idle sentence" aria-label="Questions about this sentence">
+					{#if history.length}<button class="back" onclick={back} aria-label="Back"><ArrowLeft size={16} /></button>{/if}
+					<button class="close" onclick={() => (asking = null)} aria-label="Close"><X size={16} /></button>
+					<div class="lab">问 ASK</div>
+					<p class="zh">{sectionText(asking).replace(/\n/g, '')}</p>
+					<p class="tr-line">{text.sections[asking].translation}</p>
+					{#key asking}
+						<Ask
+							sentence={sectionText(asking)}
+							translation={text.sections[asking].translation}
+							body={text.body}
+							language={text.language}
+							bind:thread={() => threads.get(`s${asking}`) ?? [], (t) => threads.set(`s${asking}`, t)}
+						/>
+					{/key}
+				</aside>
 			{:else}
 				<aside class="idle">
 					<div class="lab">生字 NEW HERE</div>
 					{#each newWords.slice(0, 6) as w (w.word)}
-						<button class="nw" onclick={() => (selected = { word: w.word, section: 0 })}>
+						<button class="nw" onclick={() => open({ kind: 'word', word: w.word, section: 0 })}>
 							<b>{w.word}</b> <span class="py">{w.pinyin}</span>
 							<span class="gl">{w.gloss}</span>
 						</button>
 					{:else}
 						<p class="muted">No new words for you here.</p>
 					{/each}
+					{#if section !== null}<p><button class="link" onclick={() => section !== null && open({ kind: 'sentence', section })}>Ask about the sentence you tapped</button></p>{/if}
+					{#if history.length}<p><button class="link" onclick={back}>← Back to {viewName(history.at(-1)!)}</button></p>{/if}
 					<p class="hint">Tap any word for its entry. 1 2 3 switch tabs, T translates all.</p>
 				</aside>
 			{/if}
@@ -844,6 +901,66 @@
 		background: var(--slip);
 		border: 1.5px solid var(--red);
 		padding: 16px 18px;
+	}
+	.sentence {
+		position: relative;
+		max-height: calc(100dvh - 120px);
+		overflow-y: auto;
+	}
+	.sentence .back {
+		position: absolute;
+		top: 10px;
+		right: 40px;
+		border: none;
+		background: none;
+		color: var(--muted);
+		cursor: pointer;
+	}
+	.w.nm {
+		text-decoration: underline dotted var(--faint);
+		text-underline-offset: 4px;
+	}
+	.sentence .close {
+		position: absolute;
+		top: 10px;
+		right: 10px;
+		border: none;
+		background: none;
+		color: var(--muted);
+		cursor: pointer;
+	}
+	.sentence .zh {
+		font-family: var(--serif);
+		font-size: 20px;
+		line-height: 1.7;
+		margin-top: 8px;
+	}
+	.tr-line {
+		color: var(--muted);
+		font-size: 14px;
+	}
+	.ask-it {
+		flex: none;
+		margin-left: auto;
+		display: inline-flex;
+		align-items: baseline;
+		gap: 4px;
+		border: 1px solid var(--red-soft);
+		background: transparent;
+		color: var(--red);
+		font-size: 13px;
+		padding: 3px 8px;
+		cursor: pointer;
+		white-space: nowrap;
+	}
+	.ask-it i {
+		font-style: normal;
+		font-family: var(--serif);
+		font-weight: 900;
+	}
+	.ask-it[aria-pressed='true'] {
+		background: var(--red);
+		color: var(--paper);
 	}
 	.idle .lab {
 		font-family: var(--serif);

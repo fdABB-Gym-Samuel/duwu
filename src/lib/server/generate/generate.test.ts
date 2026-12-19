@@ -281,3 +281,10 @@ describe('glosses for the writer', () => {
 		expect(usefulGloss(dict, '面馆', 'noodle shop')).toBe('noodle shop');
 	});
 });
+
+describe('dictionary split', () => {
+	test('a token the dictionary lacks splits into the fewest words it has', () => {
+		expect(dict.split('五张')).toEqual(['五', '张']);
+		expect(dict.split('一个五十多岁')).toEqual(['一个', '五十', '多', '岁']);
+	});
+});

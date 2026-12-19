@@ -1,24 +1,36 @@
 
 <script lang="ts">
-	import { Sparkles, Plus, Check, X, Volume2 } from '@lucide/svelte';
+	import { Plus, Check, X, Volume2, ArrowLeft } from '@lucide/svelte';
+	import Ask, { type Turn } from './Ask.svelte';
 	import { canSpeak, speak } from '../../client/speech';
 	import { api, message } from '../../client/api';
-	import { callerForRole } from '../../client/models';
 	import { addCard } from '../../client/anki';
-	import { languageNameOf } from '../../languages';
 
-	/** The dictionary slip for one word: entry, AI explanation in its sentence, Anki card, marks. */
+	/** The dictionary slip for one word: entry, questions about it in its sentence, Anki card, marks. */
 	let {
 		word,
 		sentence,
+		translation,
+		body,
 		textId,
 		language,
 		ankiUrl,
+		name = false,
+		threads,
+		onback,
 		onclose,
 		onmark
 	}: {
+		/** A name in the text (【小林】): its reading, not a word to learn. */
+		name?: boolean;
+		/** Conversations so far, kept while the text is open. */
+		threads: Map<string, Turn[]>;
+		/** Back to what was open before, if anything. */
+		onback?: (() => void) | null;
 		word: string;
 		sentence: string;
+		translation: string;
+		body: string;
 		textId: string;
 		language: string;
 		ankiUrl: string | null;
@@ -35,50 +47,40 @@
 	let entries = $state<Entry[]>([]);
 	let level = $state('unknown');
 	let hsk = $state<number | null>(null);
+	let characters = $state<{ char: string; pinyinMarks: string; senses: string[] }[]>([]);
+	let parts = $state<{ word: string; pinyinMarks: string; senses: string[]; level: string }[]>([]);
+	let fromParts = $state(false);
 	let loading = $state(true);
-	let explanation = $state('');
-	let explaining = $state(false);
 	let card = $state<'none' | 'adding' | 'added'>('none');
 	let error = $state('');
 
 	$effect(() => {
 		const w = word;
 		loading = true;
-		explanation = '';
 		card = 'none';
 		error = '';
-		api.post<{ entries: Entry[]; level: string; hsk: number | null }>('/api/words/lookup', { word: w, textId })
+		const isName = name;
+		api.post<{ entries?: Entry[]; level?: string; hsk?: number | null; characters?: typeof characters; parts?: typeof parts; fromParts?: boolean }>(
+			'/api/words/lookup',
+			isName ? { word: w, name: true } : { word: w, textId }
+		)
 			.then((r) => {
 				if (w !== word) return;
-				entries = r.entries;
-				level = r.level;
-				hsk = r.hsk;
+				entries = r.entries ?? [];
+				level = r.level ?? 'unknown';
+				hsk = r.hsk ?? null;
+				characters = r.characters ?? [];
+				parts = r.parts ?? [];
+				fromParts = r.fromParts ?? false;
 			})
 			.catch((e) => (error = message(e)))
 			.finally(() => (loading = false));
 	});
 
-	const pinyin = $derived(entries[0]?.pinyinMarks ?? '');
+	const pinyin = $derived(
+		name ? characters.map((c) => c.pinyinMarks).join(' ') : entries.length ? entries[0].pinyinMarks : parts.map((p) => p.pinyinMarks).join(' ')
+	);
 	const senses = $derived(entries.flatMap((e) => e.senses).slice(0, 4));
-
-	async function explain() {
-		explaining = true;
-		error = '';
-		try {
-			const { caller } = callerForRole('explainer');
-			const a = await caller({
-				system: `You explain Chinese to a learner, in ${languageNameOf(language)}. Be brief and concrete: what the word means here and why it is used in this sentence, in two to four sentences. Mention a related grammar point only if it matters here.`,
-				messages: [{ role: 'user', content: `Word: ${word}\nSentence: ${sentence}` }],
-				maxTokens: 1000
-			});
-			explanation = a.text.trim();
-			api.post('/api/words/event', { word, kind: 'explain', textId }).catch(() => {});
-		} catch (e) {
-			error = message(e);
-		} finally {
-			explaining = false;
-		}
-	}
 
 	async function makeCard() {
 		if (!ankiUrl) return;
@@ -98,25 +100,54 @@
 </script>
 
 <aside class="slip" aria-label="Dictionary">
+	{#if onback}<button class="back" onclick={onback} aria-label="Back"><ArrowLeft size={16} /></button>{/if}
 	<button class="close" onclick={onclose} aria-label="Close"><X size={16} /></button>
 	<div class="hw">{word}</div>
 	<div class="py">
 		{pinyin}
 		{#if canSpeak()}<button class="say" onclick={() => speak(word, { rate: 0.8 })} aria-label="Say {word}"><Volume2 size={16} /></button>{/if}
 	</div>
-	<p class="tags"><span>{#if hsk}HSK {hsk === 7 ? '7–9' : hsk} · {/if}{LEVEL[level] ?? level}</span></p>
+	{#if name}
+		<p class="tags"><span>名字 a name</span></p>
+		{#if loading}<p class="muted">…</p>
+		{:else}
+			<ul class="chars">
+				{#each characters as c, i (i)}<li><b>{c.char}</b> <span class="cpy">{c.pinyinMarks}</span> <span class="muted">{c.senses.join('; ')}</span></li>{/each}
+			</ul>
+		{/if}
+	{:else}
+	<p class="tags"><span>{#if hsk}HSK {hsk === 7 ? '7–9' : hsk} · {/if}{fromParts ? 'known from its parts' : (LEVEL[level] ?? level)}</span></p>
 	{#if loading}
 		<p class="muted">…</p>
 	{:else if senses.length}
 		<ol class="senses">{#each senses as s, i (i)}<li>{s}</li>{/each}</ol>
 	{:else}
-		<p class="muted">Not in the dictionary. Ask for an explanation below.</p>
+		{#if parts.length > 1}
+			<p class="muted">Not a dictionary word: it’s made of</p>
+			<ul class="chars">
+				{#each parts as p, i (i)}<li><b>{p.word}</b> <span class="cpy">{p.pinyinMarks}</span> <span class="muted">{p.senses.join('; ')}</span>{#if p.level === 'unknown'} <span class="new">new</span>{/if}</li>{/each}
+			</ul>
+		{:else}
+			<p class="muted">Not in the dictionary. Ask for an explanation below.</p>
+		{/if}
+	{/if}
 	{/if}
 
-	{#if explanation}<p class="explained">{explanation}</p>{/if}
+	{#key word + sentence}
+		<Ask
+			{word}
+			{sentence}
+			{translation}
+			{body}
+			{language}
+			{name}
+			bind:thread={() => threads.get(word + '\u0000' + sentence) ?? [], (t) => threads.set(word + '\u0000' + sentence, t)}
+			onexplained={() => !name && api.post('/api/words/event', { word, kind: 'explain', textId }).catch(() => {})}
+		/>
+	{/key}
 
+	{#if !name}
 	<div class="acts">
-		<button class="btn primary" onclick={explain} disabled={explaining}><Sparkles size={16} strokeWidth={1.75} /> {explaining ? 'Explaining…' : 'Explain in this sentence'}</button>
 		{#if ankiUrl}
 			<button class="btn" onclick={makeCard} disabled={card !== 'none'}>
 				{#if card === 'added'}<Check size={16} /> Card added to “duwu”{:else}<Plus size={16} /> Make an Anki card{/if}
@@ -124,17 +155,52 @@
 		{/if}
 	</div>
 	<p class="marks">
-		{#if level === 'unknown' || level === 'learning' || level === 'seen'}
+		{#if fromParts}
+			<span class="muted">It counts as known because you know each part.</span>
+		{:else if level === 'unknown' || level === 'learning' || level === 'seen'}
 			<button class="link" onclick={() => onmark(word, 'known')}>I know this</button> ·
 			<button class="link" onclick={() => onmark(word, 'not_interested')}>Don’t teach me this</button>
 		{:else}
 			<button class="link" onclick={() => onmark(word, null)}>I don’t know this after all</button>
 		{/if}
 	</p>
+	{/if}
 	{#if error}<p class="error" role="alert">{error}</p>{/if}
 </aside>
 
 <style>
+	.back {
+		position: absolute;
+		top: 10px;
+		right: 40px;
+		border: none;
+		background: none;
+		color: var(--muted);
+		cursor: pointer;
+	}
+	.chars {
+		list-style: none;
+		margin: 6px 0 0;
+		padding: 0;
+		display: grid;
+		gap: 4px;
+		font-size: 14px;
+	}
+	.chars b {
+		font-family: var(--serif);
+		font-size: 20px;
+		font-weight: 600;
+	}
+	.new {
+		color: var(--red);
+		font-size: 12px;
+		border: 1px solid var(--red-soft);
+		padding: 0 4px;
+	}
+	.cpy {
+		color: var(--red);
+		font-size: 15px;
+	}
 	.slip {
 		position: relative;
 		background: var(--slip);
@@ -192,14 +258,6 @@
 	.muted {
 		color: var(--muted);
 		font-size: 14px;
-	}
-	.explained {
-		margin-top: 10px;
-		padding-top: 10px;
-		border-top: 1px solid var(--red-line);
-		font-size: 14.5px;
-		line-height: 1.65;
-		white-space: pre-line;
 	}
 	.acts {
 		display: grid;

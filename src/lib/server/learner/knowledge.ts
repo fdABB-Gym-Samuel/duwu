@@ -18,6 +18,8 @@ export function saveSnapshot(db: DatabaseSync, userId: string, sourceId: string,
 	const best = new Map<string, { level: SnapshotLevel; reading?: string; interval: number; lapses: number; fails: number }>();
 	for (const c of cards) {
 		const level = cardLevel(c);
+		// Cards never studied (a deck kept for later) don't make a word known.
+		if (!level) continue;
 		const prev = best.get(c.word);
 		if (!prev) best.set(c.word, { level, reading: c.reading, interval: c.interval, lapses: c.lapses, fails: c.fails ?? 0 });
 		else

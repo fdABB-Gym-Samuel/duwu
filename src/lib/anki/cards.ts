@@ -26,10 +26,15 @@ export const SOLID_MAX_LAPSES = 2;
 
 const RANK: Record<SnapshotLevel, number> = { seen: 0, learning: 1, known: 2, solid: 3 };
 
-/** One card's level. Suspended and new cards are "seen": in a deck, not learnt. */
-export function cardLevel(c: CardRow): SnapshotLevel {
+/**
+ * One card's level, or null for a card never studied: a deck prepared for
+ * later says nothing about what the reader knows. Suspended cards that were
+ * studied are "seen".
+ */
+export function cardLevel(c: CardRow): SnapshotLevel | null {
 	switch (c.state) {
 		case 'new':
+			return null;
 		case 'suspended':
 			return 'seen';
 		case 'learning':
@@ -51,10 +56,11 @@ export function levelRank(l: SnapshotLevel): number {
 
 /**
  * Anki's card numbers: type 0 new, 1 learning, 2 review, 3 relearning; queue
- * -1 suspended (and -2/-3 buried, which still count by their type).
+ * -1 suspended (and -2/-3 buried, which still count by their type). A
+ * suspended card never studied is still new.
  */
 export function stateFromAnki(type: number, queue: number): CardState {
-	if (queue === -1) return 'suspended';
+	if (queue === -1) return type === 0 ? 'new' : 'suspended';
 	switch (type) {
 		case 1:
 			return 'learning';

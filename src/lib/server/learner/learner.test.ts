@@ -14,8 +14,8 @@ import { markKnown, recordEvent, saveSnapshot, setMark, wordLevels } from './kno
 const card = (word: string, state: CardRow['state'], interval = 0, lapses = 0): CardRow => ({ word, state, interval, lapses });
 
 describe('card levels', () => {
-	test('new and suspended are seen, learning is learning, review is known or solid', () => {
-		expect(cardLevel(card('一', 'new'))).toBe('seen');
+	test('new cards count for nothing, studied suspended ones are seen, learning is learning, review is known or solid', () => {
+		expect(cardLevel(card('一', 'new'))).toBeNull();
 		expect(cardLevel(card('一', 'suspended', 40))).toBe('seen');
 		expect(cardLevel(card('一', 'relearning', 1))).toBe('learning');
 		expect(cardLevel(card('一', 'review', 5))).toBe('known');
@@ -28,6 +28,7 @@ describe('card levels', () => {
 		expect(stateFromAnki(2, 2)).toBe('review');
 		expect(stateFromAnki(3, 1)).toBe('relearning');
 		expect(stateFromAnki(2, -1)).toBe('suspended');
+		expect(stateFromAnki(0, -1)).toBe('new');
 	});
 
 	test('the word in a field: tags, entities and sound removed, first run of characters', () => {
@@ -96,6 +97,15 @@ describe('knowledge', () => {
 		const { levels } = wordLevels(db, 'u', 100);
 		expect(levels.get('辣椒')).toBe('solid');
 		expect(levels.get('面馆')).toBe('learning');
+	});
+
+	test('a deck kept for later (cards never studied) makes no word known', () => {
+		const db = setup();
+		saveSnapshot(db, 'u', 'desk', [card('伞', 'new'), card('带', 'new'), card('下雨', 'review', 5)], 100);
+		const { levels } = wordLevels(db, 'u', 100);
+		expect(levels.has('伞')).toBe(false);
+		expect(levels.has('带')).toBe(false);
+		expect(levels.get('下雨')).toBe('known');
 	});
 
 	test('a new snapshot of a source replaces the old one', () => {
