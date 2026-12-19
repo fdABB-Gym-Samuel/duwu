@@ -9,9 +9,10 @@ import { initSegmenter } from './text/segment';
 import { markKnown } from './learner/knowledge';
 import { addSource, checkAddress, inspectSource, listSources, receiveRows, refreshSource, SourceError, type SourceEnv } from './learner/sources';
 import { createList } from './lists';
-import { start, submit } from './generate/service';
+import { start, startChapter, submit } from './generate/service';
 import { finish, readText, saveGrammar, saveProgress, shelf, TextError } from './texts/read';
-import { adminDecide, library, passes, reportText, reviewPending, shareText } from './texts/library';
+import { adminDecide, library, passes, reportText, requestReview, reviewPending, reviewsLeft, shareText } from './texts/library';
+import { DEFAULT_LIBRARY_LIMITS } from './config';
 import type { Caller } from '../generate/providers';
 import type { ReviewResult } from '../generate/schema';
 
@@ -192,10 +193,13 @@ function world() {
 	markKnown(db, 'v', KNOWN.slice(0, 60), 0);
 	const listId = createList(db, 'u', 'Next', [{ word: '辣椒' }, { word: '着急' }]);
 	const ctx = { db, dict, hsk: new Map<string, number>(), now: () => 1000 };
-	const { generationId } = start(ctx, 'u', { genre: 'slice of life', length: 'short', listId, target: 2, poolSize: 2 }, 'en');
-	const out = submit(ctx, 'u', generationId, 'm', STORY);
-	if (out.status !== 'accepted') throw new Error('setup failed');
-	return { db, textId: out.textId };
+	const write = () => {
+		const { generationId } = start(ctx, 'u', { genre: 'slice of life', length: 'short', listId, target: 2, poolSize: 2 }, 'en');
+		const out = submit(ctx, 'u', generationId, 'm', STORY);
+		if (out.status !== 'accepted') throw new Error('setup failed');
+		return out.textId;
+	};
+	return { db, ctx, listId, textId: write(), write };
 }
 
 const GOOD: ReviewResult = {
@@ -243,11 +247,11 @@ describe('library', () => {
 	test('share → host review → public, tagged, with no author; others see their own coverage', async () => {
 		const { db, textId } = world();
 		expect(library(db, 'v')).toEqual([]);
-		shareText(db, 'u', textId);
+		shareText(db, 'u', textId, { review: true });
 		expect(() => shareText(db, 'u', textId)).toThrow(/already/);
 		expect(await reviewPending(db, reviewer(GOOD))).toBe(1);
 		const [entry] = library(db, 'v');
-		expect(entry).toMatchObject({ id: textId, genre: 'slice of life', topics: ['food', 'weather'] });
+		expect(entry).toMatchObject({ id: textId, genre: 'slice of life', topics: ['food', 'weather'], reviewed: true });
 		expect(entry.coverage).toBeLessThan(library(db, 'u')[0].coverage);
 		const t = readText(db, 'v', textId);
 		expect(t.mine).toBe(false);
@@ -258,16 +262,67 @@ describe('library', () => {
 	test('a poor review is rejected; strong content is hidden unless allowed', async () => {
 		expect(passes({ ...GOOD, natural: 2 })).toBe(false);
 		const { db, textId } = world();
-		shareText(db, 'u', textId);
+		shareText(db, 'u', textId, { review: true });
 		await reviewPending(db, reviewer({ ...GOOD, flags: { ...GOOD.flags, violence: 'strong' } }));
 		expect(library(db, 'v')).toEqual([]);
 		expect(library(db, 'v', { allowStrong: ['violence'] })).toHaveLength(1);
 		expect(library(db, 'v', { allowStrong: ['violence'], hide: ['violence'] })).toHaveLength(0);
 	});
 
+	test('a shared text goes onto the unreviewed shelf at once, costing nothing, and moves up after a review', async () => {
+		const { db, textId } = world();
+		let calls = 0;
+		const counting: Caller = async (req) => (calls++, reviewer(GOOD)(req));
+		shareText(db, 'u', textId);
+		expect(await reviewPending(db, counting)).toBe(0);
+		expect(calls).toBe(0);
+		expect(library(db, 'v')).toMatchObject([{ id: textId, reviewed: false, genre: 'slice of life' }]);
+		expect(library(db, 'v', { unreviewed: false })).toEqual([]);
+		// Any reader may write an unreviewed text's grammar notes with their own model.
+		expect(readText(db, 'v', textId).canWriteGrammar).toBe(true);
+		requestReview(db, 'u', textId);
+		expect(() => requestReview(db, 'u', textId)).toThrow(/already waiting/);
+		expect(() => requestReview(db, 'v', textId)).toThrow(/No such text/);
+		await reviewPending(db, counting);
+		expect(library(db, 'v', { unreviewed: false })).toMatchObject([{ id: textId, reviewed: true }]);
+		expect(readText(db, 'v', textId).canWriteGrammar).toBe(false);
+		expect(() => saveGrammar(db, 'v', textId, { notes: [] }, 'm')).toThrow();
+	});
+
+	test('limits: shares and reviews per reader, and reviews per day for everyone', async () => {
+		const { db, write } = world();
+		const limits = { ...DEFAULT_LIBRARY_LIMITS, sharesPerUserPerDay: 3, reviewsPerUserPerDay: 2, reviewsPerDay: 1 };
+		const now = 10 * 86_400_000;
+		const [a, b, c, d] = [write(), write(), write(), write()];
+		shareText(db, 'u', a, { review: true }, limits, now);
+		shareText(db, 'u', b, { review: true }, limits, now);
+		expect(() => shareText(db, 'u', c, { review: true }, limits, now)).toThrow(/2 reviews a day/);
+		shareText(db, 'u', c, {}, limits, now);
+		expect(() => shareText(db, 'u', d, {}, limits, now)).toThrow(/3 texts a day/);
+		expect(() => requestReview(db, 'u', c, limits, now)).toThrow(/2 reviews a day/);
+		// One review a day for the whole library: the second waits for tomorrow.
+		expect(await reviewPending(db, reviewer(GOOD), () => {}, limits, () => now)).toBe(1);
+		expect(reviewsLeft(db, limits, now)).toBe(0);
+		expect(await reviewPending(db, reviewer(GOOD), () => {}, limits, () => now + 1000)).toBe(0);
+		expect(await reviewPending(db, reviewer(GOOD), () => {}, limits, () => now + 86_400_001)).toBe(1);
+		expect(library(db, 'v', { unreviewed: false })).toHaveLength(2);
+		// The next day the reader can share and ask again.
+		shareText(db, 'u', d, {}, limits, now + 86_400_001);
+		requestReview(db, 'u', c, limits, now + 86_400_001);
+	});
+
+	test('a host without the unreviewed shelf: shared texts wait, hidden, for review', async () => {
+		const { db, textId } = world();
+		const limits = { ...DEFAULT_LIBRARY_LIMITS, unreviewed: false };
+		expect(shareText(db, 'u', textId, {}, limits)).toEqual({ status: 'reviewing', review: true });
+		expect(library(db, 'v')).toEqual([]);
+		await reviewPending(db, reviewer(GOOD), () => {}, limits);
+		expect(library(db, 'v')).toMatchObject([{ id: textId, reviewed: true }]);
+	});
+
 	test('reports send a text back to the admin', async () => {
 		const { db, textId } = world();
-		shareText(db, 'u', textId);
+		shareText(db, 'u', textId, { review: true });
 		await reviewPending(db, reviewer(GOOD));
 		for (const id of ['a', 'b', 'c']) {
 			db.prepare('INSERT INTO users (id, name, created_at) VALUES (?, ?, 0)').run(id, id);
@@ -276,5 +331,37 @@ describe('library', () => {
 		expect(library(db, 'v')).toEqual([]);
 		adminDecide(db, textId, 'public');
 		expect(library(db, 'v')).toHaveLength(1);
+	});
+});
+
+describe('stories in chapters', () => {
+	test('chapter 1 plans the story; later chapters get the plan, the story so far and its new words back', () => {
+		const { db, ctx, listId } = world();
+		const first = start(ctx, 'u', { genre: 'mystery', length: 'short', listId, target: 2, poolSize: 2, chapters: 2 }, 'en');
+		expect(first.request.messages[0].content).toContain('chapter 1 of a story in 2 chapters');
+		// Chapter 1 without the story plan goes back for repair.
+		const missing = submit(ctx, 'u', first.generationId, 'm', STORY);
+		expect(missing.status).toBe('repair');
+		expect(JSON.stringify(missing)).toContain('story_plan must plan the whole story');
+		const one = submit(ctx, 'u', first.generationId, 'm', { ...STORY, outline: ['rain', 'noodles'], story_plan: ['他躲雨。', '他认出了老板。'] });
+		if (one.status !== 'accepted') throw new Error(JSON.stringify(one));
+		expect(readText(db, 'u', one.textId).story).toMatchObject({ chapter: 1, of: 2, prev: null, next: null, canContinue: true });
+
+		const second = startChapter(ctx, 'u', readText(db, 'u', one.textId).story!.seriesId!);
+		const msg = second.request.messages[0].content;
+		expect(msg).toContain('chapter 2 of a story in 2 chapters');
+		expect(msg).toContain('他认出了老板。');
+		expect(msg).toContain('第1章 雨天的面馆');
+		expect(msg).toContain('(Its outline: rain / noodles)');
+		expect(msg).toContain('last chapter');
+		// The new words of chapter 1 count as seen now, and come back.
+		expect(second.plan.recycled).toEqual(expect.arrayContaining(['辣椒']));
+		expect(second.plan.pool).toEqual([]);
+		const two = submit(ctx, 'u', second.generationId, 'm', { ...STORY, title: '老板', outline: [], story_plan: [] });
+		if (two.status !== 'accepted') throw new Error(JSON.stringify(two));
+		expect(readText(db, 'u', two.textId).story).toMatchObject({ chapter: 2, of: 2, prev: one.textId, canContinue: false });
+		expect(readText(db, 'u', one.textId).story).toMatchObject({ next: two.textId, canContinue: false });
+		expect(() => startChapter(ctx, 'u', readText(db, 'u', one.textId).story!.seriesId!)).toThrow(/finished/);
+		expect(() => startChapter(ctx, 'v', readText(db, 'u', one.textId).story!.seriesId!)).toThrow(/No such story/);
 	});
 });

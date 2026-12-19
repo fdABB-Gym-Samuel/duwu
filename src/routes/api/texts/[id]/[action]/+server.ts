@@ -2,13 +2,14 @@ import { json } from '@sveltejs/kit';
 import { getApp } from '../../../../../lib/server/app';
 import { ApiError, body, handle, requireUser } from '../../../../../lib/server/api';
 import { finish, saveGrammar, saveProgress, setSaved } from '../../../../../lib/server/texts/read';
-import { reportText, shareText } from '../../../../../lib/server/texts/library';
+import { reportText, requestReview, shareText } from '../../../../../lib/server/texts/library';
 
 /**
  * POST /api/texts/:id/:action
  *   progress {position, seconds, lookups, translations} · save {saved}
  *   finish {rating: easy|right|hard} · grammar {notes, model}  (own private texts)
- *   share (own texts: into review for the library) · report {reason}
+ *   share {review?} (own texts: onto the library's unreviewed shelf, and into review if asked)
+ *   review (own shared texts: ask for the host's review) · report {reason}
  */
 export const POST = ({ params, request, locals }) =>
 	handle(async () => {
@@ -34,10 +35,16 @@ export const POST = ({ params, request, locals }) =>
 				const b = await body<{ notes?: unknown; model?: string }>(request);
 				return json({ notes: saveGrammar(db, user.id, id, b.notes, String(b.model ?? 'unknown')) });
 			}
-			case 'share':
-				shareText(db, user.id, id);
+			case 'share': {
+				const b = await body<{ review?: boolean }>(request).catch(() => ({}) as { review?: boolean });
+				const r = shareText(db, user.id, id, { review: b.review === true }, app.config.library, now);
+				if (r.review) app.review();
+				return json({ ...r, automatic: app.hasReviewer });
+			}
+			case 'review':
+				requestReview(db, user.id, id, app.config.library, now);
 				app.review();
-				return json({ status: 'reviewing', automatic: app.hasReviewer });
+				return json({ ok: true, automatic: app.hasReviewer });
 			case 'report': {
 				const b = await body<{ reason?: string }>(request);
 				reportText(db, user.id, id, String(b.reason ?? ''), now);

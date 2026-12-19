@@ -14,7 +14,7 @@ export const GET = ({ url, locals }) =>
 		const user = requireUser(locals);
 		const app = getApp();
 		if (url.searchParams.get('shelf')) return json({ texts: shelf(app.db, user.id) });
-		const s = user.settings as { allowStrong?: string[]; hideFlags?: string[] };
+		const s = user.settings as { allowStrong?: string[]; hideFlags?: string[]; showUnreviewed?: boolean };
 		const sort = url.searchParams.get('sort');
 		return json({
 			texts: library(
@@ -25,7 +25,8 @@ export const GET = ({ url, locals }) =>
 					topic: url.searchParams.get('topic') ?? undefined,
 					sort: sort === 'new' || sort === 'liked' ? sort : 'suggested',
 					allowStrong: Array.isArray(s.allowStrong) ? s.allowStrong : [],
-					hide: Array.isArray(s.hideFlags) ? s.hideFlags : []
+					hide: Array.isArray(s.hideFlags) ? s.hideFlags : [],
+					unreviewed: s.showUnreviewed !== false
 				},
 				app.now()
 			)

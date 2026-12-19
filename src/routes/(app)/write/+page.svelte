@@ -25,6 +25,9 @@
 	const POOL = 12;
 	let excluded = $state<string[]>([]);
 	let length = $state<'short' | 'medium' | 'long'>('medium');
+	let chapters = $state(1);
+	const story = $derived(data.story);
+	const nextChapter = $derived(story ? story.chapters.length + 1 : 1);
 	let share = $state(true);
 	let pool = $state<{ word: string; gloss?: string }[]>([]);
 	let practise = $state<string[]>([]);
@@ -66,11 +69,11 @@
 		controller = new AbortController();
 		try {
 			const textId = await writeText(
-				{ genre, topic: topic.trim() || undefined, length, listId, target, poolSize: POOL, excluded, focus },
+				story ? { series: story.id } : { genre, topic: topic.trim() || undefined, length, listId, target, poolSize: POOL, excluded, focus, chapters },
 				(p) => (progress = p),
 				controller.signal
 			);
-			if (share) await api.post(`/api/texts/${textId}/share`).catch(() => {});
+			if (share) await api.post(`/api/texts/${textId}/share`, { review: false }).catch(() => {});
 			await goto(`/read/${textId}`);
 		} catch (err) {
 			error = controller.signal.aborted ? 'Stopped.' : message(err);
@@ -101,6 +104,34 @@
 
 <svelte:head><title>写一篇 Write · 读物</title></svelte:head>
 
+{#if story}
+<form id="plan" class="sheet" onsubmit={write}>
+	<header>
+		<h1>续 写</h1>
+		<span class="meta">Chapter {nextChapter} of {story.of} · {GENRE_ZH[story.genre] ?? ''} {story.genre}</span>
+	</header>
+	<div class="row">
+		<div class="k"><b>前文</b><small>So far</small></div>
+		<div class="v">
+			<ol class="chapters">
+				{#each story.chapters as c (c.id)}<li><a href="/read/{c.id}">第{c.chapter}章 {c.title}</a></li>{/each}
+			</ol>
+			<p class="muted">
+				{#if nextChapter > story.of}This story is finished.
+				{:else}The writer follows the plan it made in chapter 1, with the story so far in front of it. New words from earlier chapters come back, and
+					the next few words from your list join them.{/if}
+			</p>
+		</div>
+	</div>
+	<div class="row">
+		<div class="k"><b>执笔</b><small>Written by</small></div>
+		<div class="v">
+			{#if writer}{describeModel(writer)} <a class="small" href="/settings">change</a>
+			{:else}<span class="error">No model yet.</span> <a href="/settings">Add one in Settings</a>{/if}
+		</div>
+	</div>
+</form>
+{:else}
 <form id="plan" class="sheet" onsubmit={write}>
 	<header>
 		<h1>教 案</h1>
@@ -174,6 +205,21 @@
 	</div>
 
 	<div class="row">
+		<div class="k"><b>章节</b><small>Chapters</small></div>
+		<div class="v">
+			<div class="pool-line">
+				<span class="stepper">
+					<button type="button" aria-label="Fewer chapters" onclick={() => (chapters = Math.max(1, chapters - 1))}><Minus size={14} /></button>
+					<output class="num">{chapters}</output>
+					<button type="button" aria-label="More chapters" onclick={() => (chapters = Math.min(12, chapters + 1))}><Plus size={14} /></button>
+				</span>
+				{chapters === 1 ? 'A single text' : `A story in ${chapters} chapters, one at a time`}
+			</div>
+			{#if chapters > 1}<p class="muted">The writer plans the whole story first, then writes chapter 1. You write each next chapter from the end of the last one; its new words come back in later chapters.</p>{/if}
+		</div>
+	</div>
+
+	<div class="row">
 		<div class="k"><b>执笔</b><small>Written by</small></div>
 		<div class="v">
 			{#if writer}{describeModel(writer)} <a class="small" href="/settings">change</a>
@@ -181,19 +227,31 @@
 		</div>
 	</div>
 </form>
+{/if}
 
 <div class="go">
 	{#if progress}
 		<p class="progress" role="status"><span class="dot"></span>{stepText(progress)}</p>
 		<button class="btn" onclick={() => controller?.abort()}>Stop</button>
 	{:else}
-		<button class="btn primary" type="submit" form="plan" disabled={!writer || pool.length === 0}>Write my text</button>
+		{#if story}
+			<button class="btn primary" type="submit" form="plan" disabled={!writer || nextChapter > story.of}>Write chapter {nextChapter}</button>
+		{:else}
+			<button class="btn primary" type="submit" form="plan" disabled={!writer || pool.length === 0}>{chapters > 1 ? 'Write chapter 1' : 'Write my text'}</button>
+		{/if}
 		<label class="share"><input type="checkbox" bind:checked={share} /> Then share it to the library, without my name</label>
 	{/if}
 </div>
 {#if error}<p class="error" role="alert">{error}</p>{/if}
 
 <style>
+	.chapters {
+		margin: 0;
+		padding-left: 0;
+		list-style: none;
+		display: grid;
+		gap: 4px;
+	}
 	.sheet {
 		border: 2px solid var(--red);
 		background: var(--slip);

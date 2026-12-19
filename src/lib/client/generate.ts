@@ -35,9 +35,16 @@ export interface WriteInput {
 	excluded: string[];
 	/** A text for practising the words they keep forgetting. */
 	focus?: boolean;
+	/** A story in this many chapters (this writes the first). */
+	chapters?: number;
 }
 
-export async function writeText(input: WriteInput, onProgress: (p: Progress) => void, signal?: AbortSignal): Promise<string> {
+/** Or the next chapter of one of the reader's stories. */
+export interface NextChapter {
+	series: string;
+}
+
+export async function writeText(input: WriteInput | NextChapter, onProgress: (p: Progress) => void, signal?: AbortSignal): Promise<string> {
 	onProgress({ step: 'planning' });
 	const { caller, model } = callerForRole('writer');
 	const start = await api.post<{ generationId: string; request: ModelRequest; plan: PlanSummary }>('/api/generate', input);

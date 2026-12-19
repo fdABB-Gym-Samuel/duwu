@@ -21,12 +21,11 @@
 				(!length || (t.length >= LENGTHS[length][0] && t.length < LENGTHS[length][1]))
 		)
 	);
-	const picked = $derived(shown.filter((t) => !t.read && t.coverage >= 0.9).slice(0, 10));
-	const shelves = $derived(
-		GENRES.map((g) => ({ genre: g, texts: forMe ? shown.filter((t) => t.genre === g) : shown.filter((t) => t.genre === g).sort((a, b) => b.createdDay.localeCompare(a.createdDay)) })).filter(
-			(s) => s.texts.length
-		)
-	);
+	const order = (list: typeof shown) => (forMe ? list : [...list].sort((a, b) => b.createdDay.localeCompare(a.createdDay)));
+	const reviewed = $derived(shown.filter((t) => t.reviewed));
+	const unreviewed = $derived(order(shown.filter((t) => !t.reviewed)));
+	const picked = $derived(reviewed.filter((t) => !t.read && t.coverage >= 0.9).slice(0, 10));
+	const shelves = $derived(GENRES.map((g) => ({ genre: g, texts: order(reviewed.filter((t) => t.genre === g)) })).filter((s) => s.texts.length));
 </script>
 
 <svelte:head><title>书架 Library · 读物</title></svelte:head>
@@ -78,6 +77,12 @@
 			<div class="shelf">{#each s.texts as t (t.id)}<Booklet {t} />{/each}</div>
 		</section>
 	{/each}
+	{#if unreviewed.length}
+		<section>
+			<h2 class="head"><b>未审</b><small>unreviewed · shared by readers, not checked by anyone yet</small></h2>
+			<div class="shelf">{#each unreviewed as t (t.id)}<Booklet {t} />{/each}</div>
+		</section>
+	{/if}
 	{#if shown.length === 0}<p class="muted">Nothing matches these filters.</p>{/if}
 {/if}
 

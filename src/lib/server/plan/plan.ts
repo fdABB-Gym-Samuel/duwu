@@ -24,6 +24,20 @@ export interface Request {
 	excluded?: string[];
 	/** Make practising the words they keep forgetting a goal of this text. */
 	focus?: boolean;
+	/** A story in this many chapters (1 or absent: a single text). */
+	chapters?: number;
+}
+
+export const MAX_CHAPTERS = 12;
+
+/** Where a text stands in a story in chapters. */
+export interface ChapterPlan {
+	number: number;
+	of: number;
+	/** The plan for the whole story, one line per chapter (empty for chapter 1: the model writes it). */
+	storyPlan: string[];
+	/** The chapters written so far, in order. */
+	previous: { title: string; body: string; outline?: string[] }[];
 }
 
 export interface Plan {
@@ -43,6 +57,10 @@ export interface Plan {
 	targetCoverage: number;
 	/** Words the reader knows or has seen: the vocabulary the model may use freely. */
 	allowed: string[];
+	/** A chapter of a longer story. */
+	chapter?: ChapterPlan;
+	/** New words from earlier chapters: the reader met them there, so they count as seen. */
+	recycled?: string[];
 }
 
 /** The reader's difficulty setting: the coverage they're aiming for. */
@@ -119,7 +137,8 @@ export function makePlan(
 		topic: req.topic?.trim() || undefined,
 		lengthChars: LENGTH_CHARS[req.length],
 		pool,
-		minPool: Math.max(1, target - 1),
+		// With nothing left to learn in the list, a text needs no new words.
+		minPool: pool.length ? Math.max(1, target - 1) : 0,
 		maxPool: Math.min(pool.length, target + 2),
 		practise: [...new Set([...struggling.filter((w) => levels.has(w) && levels.get(w) !== 'unknown' && !notInterested.has(w)), ...learning])].slice(0, MAX_PRACTISE),
 		focus: !!req.focus,

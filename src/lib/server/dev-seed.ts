@@ -100,7 +100,9 @@ export function devSeed(app: App): void {
 			vocabulary(seg.tokens, app.dict, app.hsk)
 		);
 		const out = { textId: id };
-		db.prepare("UPDATE texts SET status = 'public' WHERE id = ?").run(out.textId);
+		// Haiku's texts go on the unreviewed shelf (a review would catch their slips), the rest are reviewed.
+		const reviewed = s.model.startsWith('haiku') ? 0 : 1;
+		db.prepare("UPDATE texts SET status = 'public', reviewed = ?, shared_at = ? WHERE id = ?").run(reviewed, now, out.textId);
 		setTags(db, out.textId, s.genre, s.topics, {});
 	}
 }

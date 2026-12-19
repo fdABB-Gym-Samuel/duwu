@@ -29,6 +29,53 @@ export interface ReaderText {
 	grammar: GrammarNote[] | null;
 	tags: { kind: string; value: string; level: string | null }[];
 	reading: { position: number; saved: boolean; rating: string | null; finished: boolean } | null;
+	/** Checked by the host's review or the admin (false: private, or on the unreviewed shelf). */
+	reviewed: boolean;
+	/** The author asked for a review that hasn't happened yet. */
+	reviewRequested: boolean;
+	/** This reader may write the grammar notes with their own model. */
+	canWriteGrammar: boolean;
+	/** Where it stands in a story in chapters. */
+	story: StoryPlace | null;
+}
+
+export interface StoryPlace {
+	chapter: number;
+	/** How many chapters the story is planned to have. */
+	of: number;
+	/** The chapters before and after, where this reader can read them. */
+	prev: string | null;
+	next: string | null;
+	/** The author's own story, for writing the next chapter. */
+	seriesId: string | null;
+	/** The author can write the next chapter from here. */
+	canContinue: boolean;
+}
+
+function storyPlace(db: DatabaseSync, userId: string, textId: string, mine: boolean): StoryPlace | null {
+	const t = db.prepare('SELECT series_id, chapter FROM texts WHERE id = ?').get(textId) as { series_id: string | null; chapter: number | null };
+	if (!t.series_id || t.chapter === null) return null;
+	const chapter = Number(t.chapter);
+	const series = db.prepare('SELECT chapters FROM series WHERE id = ?').get(t.series_id) as { chapters: number } | undefined;
+	const of = series ? Number(series.chapters) : chapter;
+	const near = (n: number) =>
+		(
+			db
+				.prepare(
+					`SELECT t.id FROM texts t WHERE t.series_id = ? AND t.chapter = ?
+					 AND (t.status = 'public' OR EXISTS (SELECT 1 FROM generations g WHERE g.text_id = t.id AND g.user_id = ?))`
+				)
+				.get(t.series_id, n, userId) as { id: string } | undefined
+		)?.id ?? null;
+	const last = Number((db.prepare('SELECT MAX(chapter) AS n FROM texts WHERE series_id = ?').get(t.series_id) as { n: number }).n);
+	return {
+		chapter,
+		of,
+		prev: near(chapter - 1),
+		next: near(chapter + 1),
+		seriesId: mine ? t.series_id : null,
+		canContinue: mine && chapter === last && chapter < of
+	};
 }
 
 export class TextError extends Error {
@@ -55,7 +102,9 @@ export function canRead(db: DatabaseSync, userId: string, textId: string): { sta
 
 export function readText(db: DatabaseSync, userId: string, textId: string, now = Date.now()): ReaderText {
 	const { status, mine } = canRead(db, userId, textId);
-	const t = db.prepare('SELECT id, title, body, language, created_day FROM texts WHERE id = ?').get(textId) as {
+	const t = db.prepare('SELECT id, title, body, language, created_day, reviewed, review_requested_at FROM texts WHERE id = ?').get(textId) as {
+		reviewed: number;
+		review_requested_at: number | null;
 		id: string;
 		title: string;
 		body: string;
@@ -102,7 +151,11 @@ export function readText(db: DatabaseSync, userId: string, textId: string, now =
 		vocab,
 		grammar: g ? JSON.parse(g.notes_json) : null,
 		tags,
-		reading: r ? { position: Number(r.position), saved: Number(r.saved) === 1, rating: r.rating, finished: r.finished_at !== null } : null
+		reading: r ? { position: Number(r.position), saved: Number(r.saved) === 1, rating: r.rating, finished: r.finished_at !== null } : null,
+		reviewed: Number(t.reviewed) === 1,
+		reviewRequested: t.review_requested_at !== null && Number(t.reviewed) !== 1,
+		canWriteGrammar: !g && mayWriteGrammar(status, Number(t.reviewed) === 1, mine),
+		story: storyPlace(db, userId, textId, mine)
 	};
 }
 
@@ -151,14 +204,24 @@ export function finish(db: DatabaseSync, userId: string, textId: string, rating:
 	return next;
 }
 
+/**
+ * Who writes a text's grammar notes with their own model: the author of a
+ * private text, and any reader of an unreviewed one. Reviewed texts get the
+ * host's notes.
+ */
+function mayWriteGrammar(status: string, reviewed: boolean, mine: boolean): boolean {
+	if (status === 'public') return !reviewed;
+	return mine && status === 'private';
+}
+
 /** Grammar notes: written once per text and language, then shared. */
 export function saveGrammar(db: DatabaseSync, userId: string, textId: string, notes: unknown, model: string): GrammarNote[] {
 	const { mine, status } = canRead(db, userId, textId);
 	const t = db.prepare('SELECT language FROM texts WHERE id = ?').get(textId) as { language: string };
 	if (db.prepare('SELECT 1 FROM grammar_notes WHERE text_id = ? AND language = ?').get(textId, t.language))
 		throw new TextError('This text already has grammar notes', 409);
-	// Only the reader who generated a private text writes its notes; public texts get the host's.
-	if (!mine || status === 'public') throw new TextError('Grammar notes for shared texts are written by the host', 403);
+	const reviewed = Number((db.prepare('SELECT reviewed FROM texts WHERE id = ?').get(textId) as { reviewed: number }).reviewed) === 1;
+	if (!mayWriteGrammar(status, reviewed, mine)) throw new TextError('Grammar notes for reviewed texts are written by the host', 403);
 	const list = (notes as { notes?: unknown })?.notes;
 	if (!Array.isArray(list) || list.length > 12) throw new TextError('Invalid grammar notes', 400);
 	const clean: GrammarNote[] = [];

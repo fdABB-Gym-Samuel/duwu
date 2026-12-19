@@ -196,6 +196,18 @@ CREATE TABLE IF NOT EXISTS readings (
 	saved INTEGER NOT NULL DEFAULT 0,
 	PRIMARY KEY (user_id, text_id)
 );
+-- Stories in chapters: the plan for the whole story, private to whoever writes it.
+CREATE TABLE IF NOT EXISTS series (
+	id TEXT PRIMARY KEY,
+	user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+	chapters INTEGER NOT NULL,
+	request_json TEXT NOT NULL,
+	story_plan_json TEXT NOT NULL DEFAULT '[]',
+	language TEXT NOT NULL,
+	created_at INTEGER NOT NULL
+);
+-- Every review the host's model ran, for the daily limit.
+CREATE TABLE IF NOT EXISTS review_runs (at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS reports (
 	text_id TEXT NOT NULL REFERENCES texts(id) ON DELETE CASCADE,
 	user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -213,5 +225,17 @@ export function openDb(path: string): DatabaseSync {
 	// Columns added after the first schema.
 	const cols = (db.prepare("SELECT name FROM pragma_table_info('word_states')").all() as { name: string }[]).map((c) => c.name);
 	if (!cols.includes('recent_fails')) db.exec('ALTER TABLE word_states ADD COLUMN recent_fails INTEGER NOT NULL DEFAULT 0');
+	const columns = (table: string) => (db.prepare(`SELECT name FROM pragma_table_info('${table}')`).all() as { name: string }[]).map((c) => c.name);
+	const textCols = columns('texts');
+	if (!textCols.includes('reviewed')) {
+		// Texts already public got there through the review (or the admin).
+		db.exec('ALTER TABLE texts ADD COLUMN reviewed INTEGER NOT NULL DEFAULT 0');
+		db.exec("UPDATE texts SET reviewed = 1 WHERE status = 'public'");
+	}
+	for (const [col, type] of [['shared_at', 'INTEGER'], ['review_requested_at', 'INTEGER'], ['series_id', 'TEXT'], ['chapter', 'INTEGER']] as const)
+		if (!textCols.includes(col)) db.exec(`ALTER TABLE texts ADD COLUMN ${col} ${type}`);
+	const genCols = columns('generations');
+	for (const [col, type] of [['series_id', 'TEXT'], ['chapter', 'INTEGER']] as const)
+		if (!genCols.includes(col)) db.exec(`ALTER TABLE generations ADD COLUMN ${col} ${type}`);
 	return db;
 }

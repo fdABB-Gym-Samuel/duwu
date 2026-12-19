@@ -43,7 +43,7 @@ export function createApp({ db, config, now = Date.now, fetch: f = globalThis.fe
 	/** Starts reviewing waiting texts in the background (one run at a time). */
 	const review = (): Promise<number> | null => {
 		if (!call) return null;
-		reviewing ??= reviewPending(db, call).finally(() => (reviewing = null));
+		reviewing ??= reviewPending(db, call, console.error, config.library, now).finally(() => (reviewing = null));
 		return reviewing;
 	};
 	return { db, config, dict, hsk, auth, sources, review, hasReviewer: call !== null, now, fetch: f };
@@ -58,6 +58,9 @@ export function getApp(): App {
 		const config = loadConfig();
 		mkdirSync(config.collectionsDir, { recursive: true });
 		singleton = createApp({ db: openDb(config.dbPath), config });
+		// Reviews left over when the daily limit ran out run once there is room again.
+		setInterval(() => singleton?.review(), 60 * 60 * 1000).unref();
+		singleton.review();
 	}
 	return singleton;
 }

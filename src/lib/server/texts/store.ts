@@ -20,6 +20,9 @@ export interface NewText {
 	model: string;
 	genre?: string;
 	metrics?: Record<string, unknown>;
+	/** A chapter of a story in chapters. */
+	seriesId?: string;
+	chapter?: number;
 }
 
 export interface VocabEntry {
@@ -59,9 +62,9 @@ export function saveText(db: DatabaseSync, t: NewText, vocab: VocabEntry[], now 
 	db.exec('BEGIN');
 	try {
 		db.prepare(
-			`INSERT INTO texts (id, title, body, language, model, created_day, length, status, metrics_json)
-			 VALUES (?, ?, ?, ?, ?, ?, ?, 'private', ?)`
-		).run(id, t.title, t.plain, t.language, t.model, publicDay(now), [...t.plain].length, JSON.stringify(t.metrics ?? {}));
+			`INSERT INTO texts (id, title, body, language, model, created_day, length, status, metrics_json, series_id, chapter)
+			 VALUES (?, ?, ?, ?, ?, ?, ?, 'private', ?, ?, ?)`
+		).run(id, t.title, t.plain, t.language, t.model, publicDay(now), [...t.plain].length, JSON.stringify(t.metrics ?? {}), t.seriesId ?? null, t.chapter ?? null);
 		const sec = db.prepare('INSERT INTO text_sections (text_id, position, start, end) VALUES (?, ?, ?, ?)');
 		const tr = db.prepare('INSERT INTO section_translations (text_id, position, language, translation) VALUES (?, ?, ?, ?)');
 		t.sections.forEach((s, i) => {

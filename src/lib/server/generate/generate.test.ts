@@ -11,7 +11,7 @@ import { runTool } from './tools';
 import { openAiCompatibleCaller } from '../../generate/providers';
 import { WRITER_TOOLS } from '../../generate/tools';
 import { adjustDifficulty, choosePool, makePlan } from '../plan/plan';
-import { start, submit, MAX_ATTEMPTS, type Context } from './service';
+import { start, submit, usefulGloss, MAX_ATTEMPTS, type Context } from './service';
 import { writeRequest } from './prompt';
 
 let dict: Dictionary;
@@ -269,5 +269,15 @@ describe('model tool calls', () => {
 		}) as unknown as typeof fetch;
 		await openAiCompatibleCaller({ kind: 'openai-compatible', model: 'm' }, fakeFetch)({ system: 's', messages: [], maxTokens: 10, tools: WRITER_TOOLS });
 		expect(sent.tools).toBeUndefined();
+	});
+});
+
+describe('glosses for the writer', () => {
+	test('"variant of" and "surname" glosses are replaced from the dictionary', () => {
+		const g = usefulGloss(dict, '白', 'surname Bai');
+		expect(g).toBeTruthy();
+		expect(g).not.toMatch(/surname|variant/);
+		expect(usefulGloss(dict, '岸', 'variant of 岸')).not.toMatch(/variant/);
+		expect(usefulGloss(dict, '面馆', 'noodle shop')).toBe('noodle shop');
 	});
 });

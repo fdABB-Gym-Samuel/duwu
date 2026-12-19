@@ -1,8 +1,9 @@
 import { getApp } from '../../../lib/server/app';
 import { listsFor, listWords } from '../../../lib/server/lists';
 import { wordLevels } from '../../../lib/server/learner/knowledge';
+import { storyInfo } from '../../../lib/server/generate/service';
 
-export const load = ({ locals }) => {
+export const load = ({ locals, url }) => {
 	const app = getApp();
 	const user = locals.user!;
 	const lists = listsFor(app.db, user.id);
@@ -17,5 +18,6 @@ export const load = ({ locals }) => {
 				.find((l) => listWords(app.db, user.id, l.id)!.some((w) => (levels.get(w.word) ?? 'unknown') === 'unknown'))?.id ?? 'freq';
 	}
 	const lessons = Number((app.db.prepare('SELECT COUNT(*) AS n FROM generations WHERE user_id = ? AND state = ?').get(user.id, 'accepted') as { n: number }).n);
-	return { lists, defaultList, lesson: lessons + 1 };
+	const series = url.searchParams.get('series');
+	return { lists, defaultList, lesson: lessons + 1, story: series ? storyInfo(app, user.id, series) : null };
 };

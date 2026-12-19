@@ -29,6 +29,13 @@ const post = (body: unknown) => new Request('https://duwu.example/x', { method: 
 const ev = (o: Record<string, unknown>) => ({ locals: { user: null }, params: {}, url: new URL('https://duwu.example/x'), ...o }) as any;
 
 describe('routes', () => {
+	test('library limits come from the environment', () => {
+		const base = { ORIGIN: 'https://duwu.example', DUWU_SECRET_KEY: 'k' };
+		expect(loadConfig(base).library).toEqual({ unreviewed: true, reviewsPerDay: 50, reviewsPerUserPerDay: 3, sharesPerUserPerDay: 20 });
+		expect(loadConfig({ ...base, DUWU_UNREVIEWED: '0', DUWU_REVIEWS_PER_DAY: '5' }).library).toMatchObject({ unreviewed: false, reviewsPerDay: 5 });
+		expect(() => loadConfig({ ...base, DUWU_REVIEWS_PER_USER: 'lots' })).toThrow(/whole number/);
+	});
+
 	test('health', async () => {
 		expect(await health().text()).toBe('ok');
 	});

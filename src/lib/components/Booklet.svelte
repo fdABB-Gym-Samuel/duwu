@@ -8,7 +8,7 @@
 </script>
 
 <a class="booklet" href="/read/{t.id}" class:read={t.read}>
-	<h3>{t.title}</h3>
+	<h3>{#if t.chapter}<small class="ch">第{t.chapter}章</small>{/if}{t.title}</h3>
 	<p class="meta num">
 		<span>{t.length} 字 · {t.newWords} new</span>
 		<span class="fit" class:hard={f.hard} title={f.en}>{f.zh}</span>
@@ -34,6 +34,12 @@
 	.booklet:hover {
 		transform: translateY(-3px);
 		box-shadow: 0 8px 16px -10px #2a262255;
+	}
+	.ch {
+		display: block;
+		font-size: 12px;
+		font-weight: 400;
+		color: var(--muted);
 	}
 	.read {
 		opacity: 0.6;

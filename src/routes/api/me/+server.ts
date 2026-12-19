@@ -26,6 +26,7 @@ export const PATCH = ({ request, locals }) =>
 			const flags = (v: unknown) => (Array.isArray(v) ? v.filter((f) => (FLAGS as readonly string[]).includes(f)) : []);
 			if ('allowStrong' in b.settings) s.allowStrong = flags(b.settings.allowStrong);
 			if ('hideFlags' in b.settings) s.hideFlags = flags(b.settings.hideFlags);
+			if ('showUnreviewed' in b.settings) s.showUnreviewed = b.settings.showUnreviewed !== false;
 			if ('targetCoverage' in b.settings) {
 				const t = Number(b.settings.targetCoverage);
 				if (!(t >= MIN_COVERAGE && t <= MAX_COVERAGE)) throw new ApiError('Difficulty out of range');

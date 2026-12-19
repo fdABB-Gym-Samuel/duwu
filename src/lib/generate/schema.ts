@@ -6,6 +6,10 @@ import type { ToolDef } from './tools';
  */
 
 export interface GeneratedText {
+	/** The model's plan for this text, written before it: the beats of its arc. */
+	outline: string[];
+	/** For a story in chapters: one line per chapter (empty otherwise, or to keep the plan). */
+	story_plan: string[];
 	/** A short Chinese title. */
 	title: string;
 	/** The text as units of meaning, in order; names marked 【小林】. */
@@ -18,13 +22,16 @@ export interface GeneratedText {
 
 export const GENERATED_TEXT_SCHEMA = {
 	type: 'object',
+	// The plan comes first, so the model plans before it writes.
 	properties: {
+		outline: { type: 'array', items: { type: 'string' } },
+		story_plan: { type: 'array', items: { type: 'string' } },
 		title: { type: 'string' },
 		sections: { type: 'array', items: { type: 'string' } },
 		translations: { type: 'array', items: { type: 'string' } },
 		declared_words: { type: 'array', items: { type: 'string' } }
 	},
-	required: ['title', 'sections', 'translations', 'declared_words'],
+	required: ['outline', 'story_plan', 'title', 'sections', 'translations', 'declared_words'],
 	additionalProperties: false
 } as const;
 
@@ -112,5 +119,8 @@ export function parseGeneratedText(raw: unknown): GeneratedText | string {
 	if (!strings(o.translations)) return 'translations must be a list of strings';
 	const declared = o.declared_words === undefined ? [] : o.declared_words;
 	if (!strings(declared)) return 'declared_words must be a list of strings';
-	return { title: o.title, sections: o.sections as string[], translations: o.translations as string[], declared_words: declared as string[] };
+	// The plans are optional for a model that leaves them out.
+	const outline = strings(o.outline) ? (o.outline as string[]) : [];
+	const storyPlan = strings(o.story_plan) ? (o.story_plan as string[]) : [];
+	return { outline, story_plan: storyPlan, title: o.title, sections: o.sections as string[], translations: o.translations as string[], declared_words: declared as string[] };
 }

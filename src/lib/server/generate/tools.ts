@@ -1,10 +1,9 @@
-import { coverage, Knowledge } from '../text/coverage';
-import { wordLevels } from '../learner/knowledge';
+import { coverage } from '../text/coverage';
 import { struggles } from '../learner/struggles';
 import { segment } from '../text/segment';
 import { numberedToMarks } from '../text/pinyin';
 import type { Plan } from '../plan/plan';
-import { GenerationError, type Context } from './service';
+import { GenerationError, planKnowledge, type Context } from './service';
 
 /**
  * Answers the writing model's tool calls (see lib/generate/tools.ts) from
@@ -34,7 +33,7 @@ export function runTool(ctx: Context, userId: string, generationId: string, name
 	const plan = (JSON.parse(row.plan_json) as { plan: Plan }).plan;
 	const now = (ctx.now ?? Date.now)();
 	const args = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>;
-	const knowledge = () => new Knowledge(wordLevels(ctx.db, userId, now).levels);
+	const knowledge = () => planKnowledge(ctx, userId, plan);
 	const pool = new Set(plan.pool.map((w) => w.word));
 
 	switch (name) {

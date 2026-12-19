@@ -214,10 +214,25 @@
 		await api.post(`/api/texts/${text.id}/save`, { saved }).catch(() => (saved = !saved));
 	}
 
-	async function share() {
+	async function share(review: boolean) {
 		try {
-			const r = await api.post<{ automatic: boolean }>(`/api/texts/${text.id}/share`);
-			note = r.automatic ? 'Shared: it joins the library once it passes review.' : 'Shared: it joins the library once the admin approves it.';
+			const r = await api.post<{ status: string; review: boolean; automatic: boolean }>(`/api/texts/${text.id}/share`, { review });
+			note =
+				r.status === 'reviewing'
+					? 'Shared: it joins the library once it passes review.'
+					: r.review
+						? 'On the unreviewed shelf now; it moves to the main library if it passes review.'
+						: 'On the library’s unreviewed shelf now, without your name.';
+			await invalidateAll();
+		} catch (e) {
+			note = message(e);
+		}
+	}
+
+	async function askReview() {
+		try {
+			await api.post(`/api/texts/${text.id}/review`);
+			note = 'Asked for a review. If it passes, it moves to the main library.';
 			await invalidateAll();
 		} catch (e) {
 			note = message(e);
@@ -287,6 +302,8 @@
 <div class="top">
 	<a href="/library"><ArrowLeft size={15} /> 书架 Library</a>
 	{#if genre}<span>·</span><span>{GENRE_ZH[genre] ?? ''} {genre}</span>{/if}
+	{#if text.story}<span>·</span><span>第{text.story.chapter}章 chapter {text.story.chapter} of {text.story.of}</span>{/if}
+	{#if text.status === 'public' && !text.reviewed}<span>·</span><span title="Nobody has checked this text yet">未审 unreviewed</span>{/if}
 	<span class="spacer"></span>
 	{#if speechOk}
 		<button class="icon" onclick={readAloud} aria-pressed={speaking} aria-label={speaking ? 'Stop reading aloud' : 'Read aloud'} title={speaking ? 'Stop' : 'Read aloud from the selected sentence'}>
@@ -390,14 +407,28 @@
 					<button class="chip" aria-pressed={rating === 'hard'} onclick={() => rate('hard')}>难 hard</button>
 				</div>
 				{#if text.mine}
-					{#if text.status === 'private'}<p class="muted">Only you can see this text. <button class="link" onclick={share}>Share it to the library</button>, without your name.</p>
+					{#if text.status === 'private'}<p class="muted">
+							Only you can see this text. <button class="link" onclick={() => share(false)}>Share it to the library</button> without your name, or
+							<button class="link" onclick={() => share(true)}>share it and ask for a review</button> to get it onto the main shelves.
+						</p>
 					{:else if text.status === 'reviewing'}<p class="muted">Waiting for review before it joins the library.</p>
-					{:else if text.status === 'public'}<p class="muted">In the library, without your name.</p>
+					{:else if text.status === 'public' && text.reviewed}<p class="muted">In the library, without your name.</p>
+					{:else if text.status === 'public'}<p class="muted">
+							On the library’s unreviewed shelf, without your name.
+							{#if text.reviewRequested}Waiting for review.{:else}<button class="link" onclick={askReview}>Ask for a review</button> to get it onto the main shelves.{/if}
+						</p>
 					{:else if text.status === 'rejected'}<p class="muted">The review didn’t accept this one into the library; it stays yours.</p>{/if}
 				{:else}
 					<p class="muted"><button class="link" onclick={report}><Flag size={12} /> Report a problem</button></p>
 				{/if}
 				{#if note}<p class="note" role="status">{note}</p>{/if}
+				{#if text.story}
+					<p class="next">
+						{#if text.story.next}<a class="btn small primary" href="/read/{text.story.next}">第{text.story.chapter + 1}章 Next chapter</a>
+						{:else if text.story.canContinue}<a class="btn small primary" href="/write?series={text.story.seriesId}">Write chapter {text.story.chapter + 1} of {text.story.of}</a>{/if}
+						{#if text.story.prev}<a class="btn small" href="/read/{text.story.prev}">第{text.story.chapter - 1}章 Previous</a>{/if}
+					</p>
+				{/if}
 				<p class="next"><a class="btn small" href="/write">Write another</a> <a class="btn small" href="/library">Back to the library</a></p>
 			</div>
 		</div>
@@ -465,9 +496,9 @@
 				</div>
 			{/each}
 		</div>
-	{:else if text.mine && text.status !== 'public'}
+	{:else if text.canWriteGrammar}
 		<div class="empty">
-			<p>No grammar notes yet. Your explanations model can find the patterns in this text; they’re written once and kept.</p>
+			<p>No grammar notes yet. Your explanations model can find the patterns in this text; they’re written once and kept for everyone who reads it.</p>
 			<button class="btn primary" onclick={explainGrammar} disabled={grammarBusy}><Sparkles size={16} /> {grammarBusy ? 'Finding the patterns…' : 'Explain the grammar'}</button>
 			{#if grammarError}<p class="error">{grammarError}</p>{/if}
 		</div>

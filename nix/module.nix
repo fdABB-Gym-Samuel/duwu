@@ -55,6 +55,29 @@ in
       description = "Anthropic model for the host's review and tagging of shared texts.";
     };
 
+    library = {
+      unreviewed = lib.mkOption {
+        type = lib.types.bool;
+        default = true;
+        description = "Shared texts go public at once on an unreviewed shelf, which costs nothing. Off: every shared text waits, hidden, for review.";
+      };
+      reviewsPerDay = lib.mkOption {
+        type = lib.types.ints.unsigned;
+        default = 50;
+        description = "Reviews the host's model runs in any 24 hours, for everyone together; this caps the host's bill. The rest wait.";
+      };
+      reviewsPerUser = lib.mkOption {
+        type = lib.types.ints.unsigned;
+        default = 3;
+        description = "Reviews one reader can ask for in 24 hours.";
+      };
+      sharesPerUser = lib.mkOption {
+        type = lib.types.ints.unsigned;
+        default = 20;
+        description = "Texts one reader can share in 24 hours.";
+      };
+    };
+
     allowPrivateAddresses = lib.mkOption {
       type = lib.types.bool;
       default = false;
@@ -94,6 +117,10 @@ in
         # .apkg uploads can be large.
         BODY_SIZE_LIMIT = "300M";
         DUWU_REVIEW_MODEL = cfg.reviewModel;
+        DUWU_UNREVIEWED = if cfg.library.unreviewed then "1" else "0";
+        DUWU_REVIEWS_PER_DAY = toString cfg.library.reviewsPerDay;
+        DUWU_REVIEWS_PER_USER = toString cfg.library.reviewsPerUser;
+        DUWU_SHARES_PER_USER = toString cfg.library.sharesPerUser;
         DUWU_OPEN_SIGNUP = if cfg.openSignup then "1" else "0";
         DUWU_ALLOW_PRIVATE_ADDRESSES = if cfg.allowPrivateAddresses then "1" else "0";
       };

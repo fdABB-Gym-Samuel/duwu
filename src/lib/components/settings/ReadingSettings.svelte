@@ -19,6 +19,8 @@
 	// svelte-ignore state_referenced_locally
 	let allowStrong = $state<string[]>(Array.isArray(settings.allowStrong) ? (settings.allowStrong as string[]) : []);
 	// svelte-ignore state_referenced_locally
+	let showUnreviewed = $state(settings.showUnreviewed !== false);
+	// svelte-ignore state_referenced_locally
 	let hide = $state<string[]>(Array.isArray(settings.hideFlags) ? (settings.hideFlags as string[]) : []);
 	let error = $state('');
 	let saved = $state(false);
@@ -83,6 +85,14 @@
 			</tbody>
 		</table>
 	</div>
+
+	<div class="row top">
+		<b>Unreviewed</b>
+		<label class="check">
+			<input type="checkbox" bind:checked={showUnreviewed} onchange={() => save({ settings: { showUnreviewed } })} />
+			Show the unreviewed shelf: texts readers shared that nobody has checked yet, so the content settings above can’t apply to them.
+		</label>
+	</div>
 	{#if error}<p class="error" role="alert">{error}</p>{:else if saved}<p class="saved" role="status">Saved</p>{/if}
 </section>
 
@@ -139,6 +149,13 @@
 	tbody th {
 		text-align: left;
 		font-weight: 400;
+	}
+	.check {
+		display: flex;
+		gap: 8px;
+		align-items: start;
+		max-width: 60ch;
+		color: var(--muted);
 	}
 	.saved {
 		color: var(--ok);

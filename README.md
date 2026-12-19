@@ -24,7 +24,8 @@ You can share texts to a library, with no name attached. Others then find them s
 - **Words you keep forgetting.** duwu reads how often you pressed Again on each card in the last 30 days (from AnkiConnect, your sync server, or the review log in an export), and which words you keep looking up while reading. These go first in every text's practice words. Tick "Write the text around the ones I keep forgetting" to make them the point of the text.
 - **Tools for the model.** While it writes, the model can call duwu: `struggling_words` (the words and characters you keep forgetting), `check_text` (checks a draft exactly as the answer will be checked), `known_words_with` (your words containing a character) and `lookup_word`. Tools are on for Anthropic models and off by default for local ones; switch them per model in Settings.
 - **Models.** Models are called from the browser. Keys are stored only in the browser and sent only to the model's own server. Anthropic models use the official SDK. Ollama, llama.cpp, LM Studio and other OpenAI-style servers work too.
-- **The library.** A shared text gets the host's review first (natural, grammatical, coherent) and is tagged with genre, topics and content flags. Without a review key, the admin approves texts by hand. Texts flagged "strong" are hidden unless a reader turns them on.
+- **The library.** A shared text goes straight onto the unreviewed shelf, which costs the host nothing. Its author can ask for the host's review (natural, grammatical, coherent; tagged with genre, topics and content flags): texts that pass move to the main shelves, the rest leave the library. Reviews are capped per reader and per day, so the host's bill has a ceiling (about $0.05–0.10 a text with Opus, review and grammar notes together). Without a review key, the admin approves texts by hand. Texts flagged "strong" are hidden unless a reader turns them on; readers can hide the unreviewed shelf.
+- **Stories in chapters.** Ask for a story in up to 12 chapters: the writer plans the whole arc first, then writes one chapter at a time with the story so far in front of it. New words from earlier chapters come back in later ones.
 
 The full design is in [docs/architecture.md](docs/architecture.md).
 
@@ -48,6 +49,7 @@ AnkiWeb's terms allow only the official Anki apps, so duwu doesn't recommend poi
             origin = "https://duwu.example.com";
             environmentFile = "/run/secrets/duwu.env"; # DUWU_SECRET_KEY=…, optionally ANTHROPIC_API_KEY=…
             # reviewModel = "claude-haiku-5-5";       # cheaper library review
+            # library.reviewsPerDay = 50;             # the most the host pays for in a day
             # openSignup = true;                      # default: invite-only
           };
         }
@@ -70,6 +72,10 @@ Other environment variables (for running `nix run` or the built package by hand)
 | `DUWU_STATE_DIR` | Where the database and sync-server copies live (default `.`) |
 | `ANTHROPIC_API_KEY` | Turns on the host's automatic review of shared texts |
 | `DUWU_REVIEW_MODEL` | Review model (default `claude-opus-5-5`) |
+| `DUWU_UNREVIEWED` | `0` turns off the unreviewed shelf: every shared text waits for review |
+| `DUWU_REVIEWS_PER_DAY` | Reviews in any 24 hours, for everyone (default 50) |
+| `DUWU_REVIEWS_PER_USER` | Reviews one reader can ask for in 24 hours (default 3) |
+| `DUWU_SHARES_PER_USER` | Texts one reader can share in 24 hours (default 20) |
 | `DUWU_OPEN_SIGNUP` | `1` lets anyone sign up |
 | `DUWU_ALLOW_PRIVATE_ADDRESSES` | `1` lets the server reach LAN and loopback addresses |
 | `BODY_SIZE_LIMIT` | Largest upload, e.g. `300M` (the module sets this) |

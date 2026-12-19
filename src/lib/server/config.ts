@@ -14,7 +14,22 @@ export interface Config {
 	collectionsDir: string;
 	/** The host's review of texts before they enter the library. Off without a key. */
 	review: { apiKey: string | null; model: string };
+	/** What the library lets readers share, and how much review the host pays for. */
+	library: LibraryLimits;
 }
+
+export interface LibraryLimits {
+	/** Shared texts go public at once on an "unreviewed" shelf; off: every shared text waits for review. */
+	unreviewed: boolean;
+	/** Reviews the host's model runs in any 24 hours, for everyone together. */
+	reviewsPerDay: number;
+	/** Reviews one reader can ask for in 24 hours. */
+	reviewsPerUserPerDay: number;
+	/** Texts one reader can share in 24 hours. */
+	sharesPerUserPerDay: number;
+}
+
+export const DEFAULT_LIBRARY_LIMITS: LibraryLimits = { unreviewed: true, reviewsPerDay: 50, reviewsPerUserPerDay: 3, sharesPerUserPerDay: 20 };
 
 /** Pure: builds config from an env map. Throws a clear error for missing required vars. */
 export function loadConfig(env: Record<string, string | undefined>): Config {
@@ -22,6 +37,13 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
 		const v = env[name];
 		if (!v) throw new Error(`Missing required environment variable ${name}`);
 		return v;
+	};
+	const count = (name: string, fallback: number) => {
+		const v = env[name];
+		if (v === undefined || v === '') return fallback;
+		const n = Number(v);
+		if (!Number.isInteger(n) || n < 0) throw new Error(`${name} must be a whole number`);
+		return n;
 	};
 	const origin = required('ORIGIN').replace(/\/$/, '');
 	const dataDir = env.DUWU_STATE_DIR || '.';
@@ -34,7 +56,13 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
 		openSignup: env.DUWU_OPEN_SIGNUP === '1' || env.DUWU_OPEN_SIGNUP === 'true',
 		allowPrivateAddresses: env.DUWU_ALLOW_PRIVATE_ADDRESSES === '1' || env.DUWU_ALLOW_PRIVATE_ADDRESSES === 'true',
 		collectionsDir: env.DUWU_COLLECTIONS_DIR || `${dataDir}/collections`,
-		review: { apiKey: env.ANTHROPIC_API_KEY || null, model: env.DUWU_REVIEW_MODEL || 'claude-opus-5-5' }
+		review: { apiKey: env.ANTHROPIC_API_KEY || null, model: env.DUWU_REVIEW_MODEL || 'claude-opus-5-5' },
+		library: {
+			unreviewed: !['0', 'false'].includes(env.DUWU_UNREVIEWED ?? ''),
+			reviewsPerDay: count('DUWU_REVIEWS_PER_DAY', DEFAULT_LIBRARY_LIMITS.reviewsPerDay),
+			reviewsPerUserPerDay: count('DUWU_REVIEWS_PER_USER', DEFAULT_LIBRARY_LIMITS.reviewsPerUserPerDay),
+			sharesPerUserPerDay: count('DUWU_SHARES_PER_USER', DEFAULT_LIBRARY_LIMITS.sharesPerUserPerDay)
+		}
 	};
 }
 
