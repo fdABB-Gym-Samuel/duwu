@@ -88,6 +88,29 @@ def main():
         fails = {c["fields"]["Front"]: c["fails"] for c in got["cards"]}
         assert fails == {"排队": 0, "辣椒": 2, "面馆": 0}, fails
 
+        # Something else at the address (a web page, a login screen): a clear message, not Anki's.
+        import http.server, threading
+
+        class Page(http.server.BaseHTTPRequestHandler):
+            def do_POST(self):
+                if self.headers.get("content-length"):
+                    self.rfile.read(int(self.headers["content-length"]))
+                body = b"<html>Sign in</html>"
+                self.send_response(200)
+                self.send_header("content-type", "text/html")
+                self.send_header("content-length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, *a):
+                pass
+
+        page = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Page)
+        threading.Thread(target=page.serve_forever, daemon=True).start()
+        wrong = helper({"op": "login", "endpoint": f"http://127.0.0.1:{page.server_address[1]}/", "username": "phone", "password": "secret"})
+        page.shutdown()
+        assert wrong.get("kind") == "network" and "not an Anki sync server" in wrong["error"], wrong
+
         # Wrong password.
         bad = helper({"op": "login", "endpoint": endpoint, "username": "phone", "password": "nope"})
         assert bad.get("kind") == "auth", bad

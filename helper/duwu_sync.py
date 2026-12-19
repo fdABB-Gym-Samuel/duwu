@@ -107,6 +107,22 @@ def cards(col, req):
     return {"cards": out}
 
 
+NOT_A_SYNC_SERVER = (
+    "Something answered at this address, but not an Anki sync server: its reply has none of the sync server's headers. "
+    "Use the same address as in Anki's Preferences > Syncing > Self-hosted sync server (the server's root, e.g. https://anki.example.com/). "
+    "A login page, a proxy rule or another site in front of the sync server causes this too."
+)
+
+
+def explain(e, fallback):
+    """Anki's own messages, made understandable where they aren't."""
+    text = str(e)
+    # The client reads this header from every reply; a real sync server always sends it.
+    if "missing original size" in text:
+        return NOT_A_SYNC_SERVER, "network"
+    return text or fallback, None
+
+
 def main():
     req = json.load(sys.stdin)
     try:
@@ -119,14 +135,16 @@ def main():
             finally:
                 col.close()
     except SyncError as e:
-        kind = "auth" if e.kind == SyncErrorKind.AUTH else "other"
-        answer = {"error": str(e) or "sync failed", "kind": kind}
+        message, kind = explain(e, "sync failed")
+        answer = {"error": message, "kind": kind or ("auth" if e.kind == SyncErrorKind.AUTH else "other")}
     except NetworkError as e:
-        answer = {"error": str(e) or "the sync server is unreachable", "kind": "network"}
+        message, _ = explain(e, "the sync server is unreachable")
+        answer = {"error": message, "kind": "network"}
     except Empty as e:
         answer = {"error": str(e), "kind": "empty"}
     except Exception as e:  # noqa: BLE001 - report anything else to the app
-        answer = {"error": f"{type(e).__name__}: {e}", "kind": "other"}
+        message, kind = explain(e, type(e).__name__)
+        answer = {"error": message if kind else f"{type(e).__name__}: {e}", "kind": kind or "other"}
     json.dump(answer, sys.stdout, ensure_ascii=False)
 
 
