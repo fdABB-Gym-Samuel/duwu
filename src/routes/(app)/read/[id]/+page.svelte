@@ -1095,7 +1095,7 @@
 	}
 	@media (max-width: 900px) {
 		.body {
-			grid-template-columns: 1fr;
+			grid-template-columns: minmax(0, 1fr);
 		}
 		.side {
 			position: fixed;
@@ -1142,7 +1142,7 @@
 			top: 46px;
 		}
 		.g {
-			grid-template-columns: 1fr;
+			grid-template-columns: minmax(0, 1fr);
 		}
 		.lesson {
 			flex-direction: column;

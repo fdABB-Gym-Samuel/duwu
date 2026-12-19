@@ -492,12 +492,23 @@
 		.method {
 			border-bottom: 1px solid var(--red-soft);
 		}
+		/* An odd one out takes the whole row instead of leaving a hole. */
+		.method:last-child:nth-child(odd) {
+			grid-column: 1 / -1;
+		}
+		.method:nth-child(even) {
+			border-right: none;
+		}
+		.sources li {
+			flex-direction: column;
+			gap: 10px;
+		}
 		.steps li {
-			grid-template-columns: 1fr;
+			grid-template-columns: minmax(0, 1fr);
 			gap: 4px;
 		}
 		.two {
-			grid-template-columns: 1fr;
+			grid-template-columns: minmax(0, 1fr);
 		}
 	}
 </style>

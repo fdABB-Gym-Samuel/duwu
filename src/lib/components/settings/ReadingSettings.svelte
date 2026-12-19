@@ -129,11 +129,12 @@
 <style>
 	section {
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		gap: 16px;
 	}
 	.row {
 		display: grid;
-		grid-template-columns: 160px 1fr;
+		grid-template-columns: 160px minmax(0, 1fr);
 		gap: 16px;
 		align-items: center;
 	}
@@ -182,11 +183,12 @@
 	}
 	.fonts {
 		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+		grid-template-columns: repeat(auto-fill, minmax(min(190px, 100%), 1fr));
 		gap: 10px;
 		max-width: 640px;
 	}
 	.font {
+		position: relative;
 		display: grid;
 		gap: 2px;
 		padding: 10px 12px;
@@ -243,8 +245,12 @@
 	}
 	@media (max-width: 640px) {
 		.row {
-			grid-template-columns: 1fr;
+			grid-template-columns: minmax(0, 1fr);
 			gap: 6px;
+		}
+		th,
+		td {
+			padding-right: 8px;
 		}
 	}
 </style>

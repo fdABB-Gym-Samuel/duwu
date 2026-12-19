@@ -22,6 +22,8 @@
 <style>
 	.sections {
 		display: grid;
+		/* Never wider than the screen, whatever is inside. */
+		grid-template-columns: minmax(0, 1fr);
 		gap: 48px;
 	}
 </style>

@@ -171,9 +171,16 @@ select {
 	color: var(--paper);
 }
 
+input,
+select,
+textarea {
+	max-width: 100%;
+}
+
 .field {
 	display: block;
 	width: 100%;
+	min-width: 0;
 	padding: 9px 12px;
 	border: 1.5px solid var(--red-soft);
 	background: var(--slip);
