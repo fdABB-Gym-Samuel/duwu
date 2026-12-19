@@ -1,4 +1,5 @@
 import * as jieba from 'jieba-wasm';
+import { setLexicon } from './coverage';
 import { Dictionary, readDataFile } from './dictionary';
 
 /**
@@ -36,6 +37,7 @@ let initialised = false;
 
 /** Loads the shared word list into jieba. Safe to call more than once. */
 export function initSegmenter(dict: Dictionary, jiebaDictText = readDataFile('jieba-dict.txt.gz')): void {
+	setLexicon((w) => dict.has(w));
 	if (initialised) return;
 	const known = new Set<string>();
 	for (const line of jiebaDictText.split('\n')) {

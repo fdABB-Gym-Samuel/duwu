@@ -101,13 +101,16 @@ describe('coverage', () => {
 	const reader = (words: string[], level: Level = 'known') => new Knowledge(words.map((w) => [w, level]));
 	const KNOWN = [
 		...'下雨了没有带伞就跑进路边的一家小不大只有五张可是很是个多岁女人她笑着问吃什么看墙上说碗少放十'.split(''),
-		'下雨', '没有', '路边', '一家', '只有', '桌子', '可是', '老板', '一个', '女人', '什么', '墙上', '菜单', '一碗', '牛肉', '面'
+		'下雨', '没有', '路边', '一家', '只有', '桌子', '可是', '老板', '一个', '女人', '什么', '墙上', '菜单', '一碗', '牛肉', '面', '牛肉面'
 	];
 
-	test('words the reader can read from known parts count as covered', () => {
-		const k = reader(KNOWN);
-		expect(readableFromParts('牛肉面', k)).toBe(true);
+	test('combinations of known words count as covered, real compounds do not', () => {
+		const k = reader([...KNOWN, '东', '西']);
 		expect(readableFromParts('一个五十多岁', k)).toBe(true);
+		expect(readableFromParts('五张', k)).toBe(true);
+		// Dictionary words have to be known themselves, however well their parts are.
+		expect(readableFromParts('牛肉面', k)).toBe(false);
+		expect(readableFromParts('东西', k)).toBe(false);
 		expect(readableFromParts('辣椒', k)).toBe(false);
 	});
 

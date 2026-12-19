@@ -26,7 +26,7 @@ export class Knowledge {
 		return COVERED.has(this.level(word));
 	}
 
-	/** The level a reader effectively has: a word made of covered parts (一家, 不是) reads as known. */
+	/** The level a reader effectively has: a combination of covered words (五张, 很着急) reads as known. */
 	readingLevel(word: string): Level {
 		const l = this.level(word);
 		return l === 'unknown' && readableFromParts(word, this) ? 'known' : l;
@@ -51,15 +51,26 @@ export interface Coverage {
 	unplanned: Map<string, number>;
 }
 
+/** Words the dictionary lists (set by the segmenter, which loads it). */
+let isDictionaryWord: (word: string) => boolean = () => false;
+
+export function setLexicon(isWord: (word: string) => boolean): void {
+	isDictionaryWord = isWord;
+}
+
 /**
- * A word the reader hasn't learnt as such but can read from its parts: it
- * splits completely into words they know or have seen. 牛肉面 with 牛肉 and 面
- * known counts as covered, and so do jieba's number-and-measure phrases such
- * as 一个五十多岁 (一个 + 五十 + 多 + 岁, or single characters known as words).
+ * A combination the reader can read from its parts: the segmenter kept it as
+ * one token, but it is not a word of its own, and it splits completely into
+ * words they know or have seen. jieba's number-and-measure phrases are the
+ * typical case: 五张 (五 + 张), 一个五十多岁 (一个 + 五十 + 多 + 岁).
+ *
+ * A real compound (one the dictionary lists) never counts this way, however
+ * well its parts are known: 东西 is "thing", not "east and west", and 马上 is
+ * "at once". The reader has to know the compound itself.
  */
 export function readableFromParts(word: string, k: Knowledge): boolean {
 	const chars = [...word];
-	if (chars.length < 2) return false;
+	if (chars.length < 2 || isDictionaryWord(word)) return false;
 	// ok[i]: the first i characters split into covered words (no piece is the whole word).
 	const ok: boolean[] = [true];
 	for (let i = 1; i <= chars.length; i++) {
