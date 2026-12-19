@@ -16,6 +16,8 @@ export interface Config {
 	review: { apiKey: string | null; model: string };
 	/** What the library lets readers share, and how much review the host pays for. */
 	library: LibraryLimits;
+	/** Start an empty library with the sample texts. */
+	starterTexts: boolean;
 }
 
 export interface LibraryLimits {
@@ -57,6 +59,7 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
 		allowPrivateAddresses: env.DUWU_ALLOW_PRIVATE_ADDRESSES === '1' || env.DUWU_ALLOW_PRIVATE_ADDRESSES === 'true',
 		collectionsDir: env.DUWU_COLLECTIONS_DIR || `${dataDir}/collections`,
 		review: { apiKey: env.ANTHROPIC_API_KEY || null, model: env.DUWU_REVIEW_MODEL || 'claude-opus-5-5' },
+		starterTexts: !['0', 'false'].includes(env.DUWU_STARTER_TEXTS ?? ''),
 		library: {
 			unreviewed: !['0', 'false'].includes(env.DUWU_UNREVIEWED ?? ''),
 			reviewsPerDay: count('DUWU_REVIEWS_PER_DAY', DEFAULT_LIBRARY_LIMITS.reviewsPerDay),

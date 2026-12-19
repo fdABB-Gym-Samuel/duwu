@@ -56,6 +56,11 @@ in
     };
 
     library = {
+      starterTexts = lib.mkOption {
+        type = lib.types.bool;
+        default = true;
+        description = "Start an empty library with about twenty sample texts (added once; removing them later sticks).";
+      };
       unreviewed = lib.mkOption {
         type = lib.types.bool;
         default = true;
@@ -118,6 +123,7 @@ in
         BODY_SIZE_LIMIT = "300M";
         DUWU_REVIEW_MODEL = cfg.reviewModel;
         DUWU_UNREVIEWED = if cfg.library.unreviewed then "1" else "0";
+        DUWU_STARTER_TEXTS = if cfg.library.starterTexts then "1" else "0";
         DUWU_REVIEWS_PER_DAY = toString cfg.library.reviewsPerDay;
         DUWU_REVIEWS_PER_USER = toString cfg.library.reviewsPerUser;
         DUWU_SHARES_PER_USER = toString cfg.library.sharesPerUser;

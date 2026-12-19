@@ -10,6 +10,7 @@ import { SESSION_COOKIE, sessionUser, type AuthConfig } from './auth';
 import type { SourceEnv } from './learner/sources';
 import { anthropicCaller, type Caller } from '../generate/providers';
 import { reviewPending } from './texts/library';
+import { seedStarterTexts } from './starter';
 
 export interface AppDeps {
 	db: DatabaseSync;
@@ -58,6 +59,8 @@ export function getApp(): App {
 		const config = loadConfig();
 		mkdirSync(config.collectionsDir, { recursive: true });
 		singleton = createApp({ db: openDb(config.dbPath), config });
+		// The dev server seeds its own (with the unreviewed shelf), see dev-seed.
+		if (config.starterTexts && !process.env.DUWU_DEV_SEED) seedStarterTexts(singleton);
 		// Reviews left over when the daily limit ran out run once there is room again.
 		setInterval(() => singleton?.review(), 60 * 60 * 1000).unref();
 		singleton.review();

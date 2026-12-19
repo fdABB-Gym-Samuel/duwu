@@ -72,6 +72,7 @@ Other environment variables (for running `nix run` or the built package by hand)
 | `DUWU_STATE_DIR` | Where the database and sync-server copies live (default `.`) |
 | `ANTHROPIC_API_KEY` | Turns on the host's automatic review of shared texts |
 | `DUWU_REVIEW_MODEL` | Review model (default `claude-opus-5-5`) |
+| `DUWU_STARTER_TEXTS` | `0`: start with an empty library instead of the sample texts |
 | `DUWU_UNREVIEWED` | `0` turns off the unreviewed shelf: every shared text waits for review |
 | `DUWU_REVIEWS_PER_DAY` | Reviews in any 24 hours, for everyone (default 50) |
 | `DUWU_REVIEWS_PER_USER` | Reviews one reader can ask for in 24 hours (default 3) |

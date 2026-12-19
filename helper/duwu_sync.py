@@ -45,6 +45,10 @@ def pull(col, req):
     """Brings duwu's copy up to date with the server, downloading only."""
     auth = SyncAuth(hkey=req["hkey"], endpoint=req["endpoint"])
     out = col.sync_collection(auth, sync_media=False)
+    # The server moved this user (AnkiWeb does): use the new address from now on.
+    moved = out.new_endpoint or None
+    if moved:
+        auth = SyncAuth(hkey=req["hkey"], endpoint=moved)
     if out.required in (R.FULL_DOWNLOAD, R.FULL_SYNC):
         col.close_for_full_sync()
         try:
@@ -54,6 +58,7 @@ def pull(col, req):
     elif out.required == R.FULL_UPLOAD:
         # The server is empty (or reset); duwu never uploads.
         raise Empty("the sync server has no collection yet: sync from one of your Anki apps first")
+    return moved
 
 
 def deck_ids(col, names):
@@ -64,8 +69,14 @@ def deck_ids(col, names):
     return ids
 
 
+def with_endpoint(answer, moved):
+    if moved:
+        answer["endpoint"] = moved
+    return answer
+
+
 def inspect(col, req):
-    pull(col, req)
+    moved = pull(col, req)
     names = {d.id: d.name for d in col.decks.all_names_and_ids()}
     counts = col.db.all("SELECT did, COUNT(*) FROM cards GROUP BY did")
     decks = sorted(({"name": names.get(did, f"Deck {did}"), "cards": n} for did, n in counts), key=lambda d: d["name"])
@@ -76,11 +87,11 @@ def inspect(col, req):
             for f in sorted(m["flds"], key=lambda f: f["ord"]):
                 if f["name"] not in fields:
                     fields.append(f["name"])
-    return {"decks": decks, "fields": fields}
+    return with_endpoint({"decks": decks, "fields": fields}, moved)
 
 
 def cards(col, req):
-    pull(col, req)
+    moved = pull(col, req)
     wanted = deck_ids(col, req["decks"])
     field_names = {m["id"]: [f["name"] for f in sorted(m["flds"], key=lambda f: f["ord"])] for m in col.models.all()}
     # "Again" presses per card in the last 30 days.
@@ -104,7 +115,7 @@ def cards(col, req):
             "lapses": lapses,
             "fails": fails.get(cid, 0),
         })
-    return {"cards": out}
+    return with_endpoint({"cards": out}, moved)
 
 
 NOT_A_SYNC_SERVER = (

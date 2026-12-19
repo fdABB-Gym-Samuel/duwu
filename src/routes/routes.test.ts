@@ -2,6 +2,8 @@ import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { createApp, setApp, type App } from '../lib/server/app';
 import { openDb } from '../lib/server/db';
 import { loadConfig } from '../lib/server/config';
+import { seedStarterTexts } from '../lib/server/starter';
+import { library } from '../lib/server/texts/library';
 import { createSession, type User, getUser } from '../lib/server/auth';
 import { GET as health } from './healthz/+server';
 import { GET as sourcesGet, POST as sourcesPost } from './api/sources/+server';
@@ -34,6 +36,16 @@ describe('routes', () => {
 		expect(loadConfig(base).library).toEqual({ unreviewed: true, reviewsPerDay: 50, reviewsPerUserPerDay: 3, sharesPerUserPerDay: 20 });
 		expect(loadConfig({ ...base, DUWU_UNREVIEWED: '0', DUWU_REVIEWS_PER_DAY: '5' }).library).toMatchObject({ unreviewed: false, reviewsPerDay: 5 });
 		expect(() => loadConfig({ ...base, DUWU_REVIEWS_PER_USER: 'lots' })).toThrow(/whole number/);
+	});
+
+	test('a new library starts with the sample texts, once', () => {
+		const n = seedStarterTexts(app);
+		expect(n).toBeGreaterThan(10);
+		expect(seedStarterTexts(app)).toBe(0);
+		const texts = library(app.db, 'u', { limit: 1000 });
+		expect(texts).toHaveLength(n);
+		expect(texts.every((t) => t.reviewed)).toBe(true);
+		app.db.prepare("UPDATE texts SET status = 'removed'").run();
 	});
 
 	test('health', async () => {

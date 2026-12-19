@@ -154,7 +154,7 @@ export function readText(db: DatabaseSync, userId: string, textId: string, now =
 		reading: r ? { position: Number(r.position), saved: Number(r.saved) === 1, rating: r.rating, finished: r.finished_at !== null } : null,
 		reviewed: Number(t.reviewed) === 1,
 		reviewRequested: t.review_requested_at !== null && Number(t.reviewed) !== 1,
-		canWriteGrammar: !g && mayWriteGrammar(status, Number(t.reviewed) === 1, mine),
+		canWriteGrammar: !g && mayWriteGrammar(status, mine),
 		story: storyPlace(db, userId, textId, mine)
 	};
 }
@@ -205,12 +205,13 @@ export function finish(db: DatabaseSync, userId: string, textId: string, rating:
 }
 
 /**
- * Who writes a text's grammar notes with their own model: the author of a
- * private text, and any reader of an unreviewed one. Reviewed texts get the
- * host's notes.
+ * Who writes a text's grammar notes with their own model, when it has none:
+ * the author of a private text, and any reader of a shared one. The host's
+ * review writes them for the texts it passes; texts without (the starter
+ * texts, ones the admin approved) get them from their first reader.
  */
-function mayWriteGrammar(status: string, reviewed: boolean, mine: boolean): boolean {
-	if (status === 'public') return !reviewed;
+function mayWriteGrammar(status: string, mine: boolean): boolean {
+	if (status === 'public') return true;
 	return mine && status === 'private';
 }
 
@@ -220,8 +221,7 @@ export function saveGrammar(db: DatabaseSync, userId: string, textId: string, no
 	const t = db.prepare('SELECT language FROM texts WHERE id = ?').get(textId) as { language: string };
 	if (db.prepare('SELECT 1 FROM grammar_notes WHERE text_id = ? AND language = ?').get(textId, t.language))
 		throw new TextError('This text already has grammar notes', 409);
-	const reviewed = Number((db.prepare('SELECT reviewed FROM texts WHERE id = ?').get(textId) as { reviewed: number }).reviewed) === 1;
-	if (!mayWriteGrammar(status, reviewed, mine)) throw new TextError('Grammar notes for reviewed texts are written by the host', 403);
+	if (!mayWriteGrammar(status, mine)) throw new TextError('Only the author can write notes for a private text', 403);
 	const list = (notes as { notes?: unknown })?.notes;
 	if (!Array.isArray(list) || list.length > 12) throw new TextError('Invalid grammar notes', 400);
 	const clean: GrammarNote[] = [];

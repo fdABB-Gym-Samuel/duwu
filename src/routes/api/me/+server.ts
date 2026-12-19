@@ -1,4 +1,5 @@
 import { json } from '@sveltejs/kit';
+import { READ_SIZES, ZH_FONTS } from '../../../lib/fonts';
 import { getApp } from '../../../lib/server/app';
 import { ApiError, body, handle, requireUser } from '../../../lib/server/api';
 import { FLAGS } from '../../../lib/generate/genres';
@@ -26,6 +27,14 @@ export const PATCH = ({ request, locals }) =>
 			const flags = (v: unknown) => (Array.isArray(v) ? v.filter((f) => (FLAGS as readonly string[]).includes(f)) : []);
 			if ('allowStrong' in b.settings) s.allowStrong = flags(b.settings.allowStrong);
 			if ('hideFlags' in b.settings) s.hideFlags = flags(b.settings.hideFlags);
+			if ('zhFont' in b.settings) {
+				if (!(String(b.settings.zhFont) in ZH_FONTS)) throw new ApiError('Unknown font');
+				s.zhFont = String(b.settings.zhFont);
+			}
+			if ('readSize' in b.settings) {
+				if (!(String(b.settings.readSize) in READ_SIZES)) throw new ApiError('Unknown text size');
+				s.readSize = String(b.settings.readSize);
+			}
 			if ('showUnreviewed' in b.settings) s.showUnreviewed = b.settings.showUnreviewed !== false;
 			if ('targetCoverage' in b.settings) {
 				const t = Number(b.settings.targetCoverage);

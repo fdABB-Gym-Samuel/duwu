@@ -206,6 +206,8 @@ CREATE TABLE IF NOT EXISTS series (
 	language TEXT NOT NULL,
 	created_at INTEGER NOT NULL
 );
+-- Small facts about this server, e.g. that the starter texts were added.
+CREATE TABLE IF NOT EXISTS app_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 -- Every review the host's model ran, for the daily limit.
 CREATE TABLE IF NOT EXISTS review_runs (at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS reports (

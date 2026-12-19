@@ -6,6 +6,8 @@
 	import '@fontsource/noto-sans-sc/500.css';
 	import '@fontsource/noto-sans-sc/700.css';
 	import '@fontsource/inter-tight/400.css';
+	// Downloaded only by readers who choose it.
+	import '@fontsource/lxgw-wenkai/500.css';
 	import '@fontsource/inter-tight/500.css';
 	import '@fontsource/inter-tight/600.css';
 	import '../app.css';

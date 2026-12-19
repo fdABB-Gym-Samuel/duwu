@@ -35,6 +35,9 @@ describe('sync server client', () => {
 
 	test('addresses', () => {
 		expect(normaliseEndpoint('https://anki.example.org/sync')).toBe('https://anki.example.org/sync/');
+		// ankiweb.net is the website; its sync server lives elsewhere.
+		expect(normaliseEndpoint('https://ankiweb.net/')).toBe('https://sync.ankiweb.net/');
+		expect(normaliseEndpoint('https://sync5.ankiweb.net')).toBe('https://sync5.ankiweb.net/');
 		expect(isAnkiWeb('https://sync2.ankiweb.net/')).toBe(true);
 		expect(isAnkiWeb('https://ankiweb.net')).toBe(true);
 		expect(isAnkiWeb('https://anki.example.org/')).toBe(false);

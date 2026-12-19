@@ -57,9 +57,9 @@ export function publicDay(now: number): string {
 	return new Date(now).toISOString().slice(0, 10);
 }
 
-export function saveText(db: DatabaseSync, t: NewText, vocab: VocabEntry[], now = Date.now()): string {
+export function saveText(db: DatabaseSync, t: NewText, vocab: VocabEntry[], now = Date.now(), transaction = true): string {
 	const id = randomUUID();
-	db.exec('BEGIN');
+	if (transaction) db.exec('BEGIN');
 	try {
 		db.prepare(
 			`INSERT INTO texts (id, title, body, language, model, created_day, length, status, metrics_json, series_id, chapter)
@@ -76,9 +76,9 @@ export function saveText(db: DatabaseSync, t: NewText, vocab: VocabEntry[], now 
 		const voc = db.prepare('INSERT INTO text_vocab (text_id, word, pinyin, gloss, hsk, count) VALUES (?, ?, ?, ?, ?, ?)');
 		for (const v of vocab) voc.run(id, v.word, v.pinyin, v.gloss, v.hsk, v.count);
 		if (t.genre) db.prepare("INSERT INTO text_tags (text_id, kind, value, level) VALUES (?, 'genre', ?, NULL)").run(id, t.genre);
-		db.exec('COMMIT');
+		if (transaction) db.exec('COMMIT');
 	} catch (e) {
-		db.exec('ROLLBACK');
+		if (transaction) db.exec('ROLLBACK');
 		throw e;
 	}
 	return id;

@@ -3,6 +3,7 @@
 	import { invalidateAll } from '$app/navigation';
 	import { api, message } from '../../client/api';
 	import { FLAGS, FLAG_NAMES } from '../../generate/genres';
+	import { READ_SIZES, ZH_FONTS, type ReadSize, type ZhFont } from '../../fonts';
 
 	let { language, settings }: { language: string; settings: Record<string, unknown> } = $props();
 
@@ -22,6 +23,10 @@
 	let showUnreviewed = $state(settings.showUnreviewed !== false);
 	// svelte-ignore state_referenced_locally
 	let hide = $state<string[]>(Array.isArray(settings.hideFlags) ? (settings.hideFlags as string[]) : []);
+	// svelte-ignore state_referenced_locally
+	let zhFont = $state<ZhFont>((settings.zhFont as ZhFont) in ZH_FONTS ? (settings.zhFont as ZhFont) : 'serif');
+	// svelte-ignore state_referenced_locally
+	let readSize = $state<ReadSize>((settings.readSize as ReadSize) in READ_SIZES ? (settings.readSize as ReadSize) : 'medium');
 	let error = $state('');
 	let saved = $state(false);
 
@@ -66,6 +71,31 @@
 		<div class="slider">
 			<input id="target" type="range" min="0.95" max="0.98" step="0.0025" bind:value={target} onchange={() => save({ settings: { targetCoverage: target } })} />
 			<p class="num"><b>{(target * 100).toFixed(1)}%</b> of words known: {feel}. It moves a little each time you rate a text.</p>
+		</div>
+	</div>
+
+	<div class="row top">
+		<b>Chinese font</b>
+		<div class="fonts" role="radiogroup" aria-label="Chinese font">
+			{#each Object.entries(ZH_FONTS) as [id, f] (id)}
+				<label class="font" class:on={zhFont === id}>
+					<input type="radio" name="zh-font" value={id} bind:group={zhFont} onchange={() => save({ settings: { zhFont } })} />
+					<span class="sample" style="font-family: {f.css}">我们一起去吃饭吧。</span>
+					<small>{f.name}</small>
+				</label>
+			{/each}
+		</div>
+	</div>
+
+	<div class="row">
+		<b>Text size</b>
+		<div class="sizes" role="radiogroup" aria-label="Text size">
+			{#each Object.entries(READ_SIZES) as [id, px] (id)}
+				<label class="chip" class:on={readSize === id}>
+					<input type="radio" name="read-size" value={id} bind:group={readSize} onchange={() => save({ settings: { readSize } })} />
+					<span style="font-size: {px}px; font-family: var(--serif)">读</span> {id}
+				</label>
+			{/each}
 		</div>
 	</div>
 
@@ -149,6 +179,56 @@
 	tbody th {
 		text-align: left;
 		font-weight: 400;
+	}
+	.fonts {
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+		gap: 10px;
+		max-width: 640px;
+	}
+	.font {
+		display: grid;
+		gap: 2px;
+		padding: 10px 12px;
+		border: 1.5px solid var(--red-soft);
+		cursor: pointer;
+	}
+	.font.on,
+	.sizes .on {
+		border-color: var(--red);
+		background: var(--red-tint);
+	}
+	.font input,
+	.sizes input {
+		position: absolute;
+		opacity: 0;
+		pointer-events: none;
+	}
+	.font:has(input:focus-visible),
+	.sizes label:has(input:focus-visible) {
+		outline: 2px solid var(--red);
+		outline-offset: 2px;
+	}
+	.sample {
+		font-size: 20px;
+		color: var(--ink);
+	}
+	.font small {
+		color: var(--muted);
+		font-size: 13px;
+	}
+	.sizes {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 8px;
+		align-items: center;
+	}
+	.sizes label {
+		display: inline-flex;
+		align-items: baseline;
+		gap: 6px;
+		cursor: pointer;
+		position: relative;
 	}
 	.check {
 		display: flex;

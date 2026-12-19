@@ -201,11 +201,18 @@ export async function inspectSource(env: SourceEnv, userId: string, id: string, 
 			const fields = await ankiconnect.fieldNames(conn, decks?.length ? decks : names);
 			return { decks: names.map((name) => ({ name })), fields };
 		}
-		if (s.kind === 'syncserver') return await sync.inspect(s.config.url!, secretOf(env, userId, id)!, collectionPath(env, id), env.syncHelper);
+		if (s.kind === 'syncserver') return await sync.inspect(s.config.url!, secretOf(env, userId, id)!, collectionPath(env, id), env.syncHelper, moved(env, s));
 	} catch (e) {
 		throw new SourceError((e as Error).message, 502);
 	}
 	throw new SourceError('The browser reads this source, not the server');
+}
+
+/** Keeps the address a sync server moved this user to. */
+function moved(env: SourceEnv, s: Source) {
+	return (endpoint: string) => {
+		if (/^https?:\/\//.test(endpoint)) env.db.prepare('UPDATE anki_sources SET config_json = ? WHERE id = ?').run(JSON.stringify({ ...s.config, url: sync.normaliseEndpoint(endpoint) }), s.id);
+	};
 }
 
 function record(env: SourceEnv, userId: string, id: string, rows: CardRow[]): Source {
@@ -228,7 +235,7 @@ export async function refreshSource(env: SourceEnv, userId: string, id: string):
 	let rows: CardRow[];
 	try {
 		if (s.kind === 'ankiconnect-remote') rows = await ankiconnect.snapshot({ url: s.config.url!, key: secretOf(env, userId, id), fetch: serverFetch(env) }, m);
-		else if (s.kind === 'syncserver') rows = await sync.cards(s.config.url!, secretOf(env, userId, id)!, collectionPath(env, id), m, env.syncHelper);
+		else if (s.kind === 'syncserver') rows = await sync.cards(s.config.url!, secretOf(env, userId, id)!, collectionPath(env, id), m, env.syncHelper, moved(env, s));
 		else throw new SourceError('The browser reads this source, not the server');
 	} catch (e) {
 		if (e instanceof SourceError) throw e;

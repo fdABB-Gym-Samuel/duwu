@@ -48,7 +48,16 @@ async function run<T>(req: Request, command = helperCommand()): Promise<T> {
 }
 
 /** A trailing slash is required by Anki behind reverse proxies. */
+/** AnkiWeb's sync server; ankiweb.net itself is the website. */
+export const ANKIWEB_SYNC = 'https://sync.ankiweb.net/';
+
 export function normaliseEndpoint(url: string): string {
+	try {
+		const host = new URL(url).hostname.toLowerCase();
+		if (host === 'ankiweb.net' || host === 'www.ankiweb.net') return ANKIWEB_SYNC;
+	} catch {
+		// Not a URL: checked elsewhere.
+	}
 	return url.endsWith('/') ? url : url + '/';
 }
 
@@ -67,19 +76,33 @@ export async function login(endpoint: string, username: string, password: string
 	return r.hkey;
 }
 
-export function inspect(endpoint: string, hkey: string, collection: string, command?: string) {
-	return run<{ decks: { name: string; cards: number }[]; fields: string[] }>(
+/**
+ * A server can move a user to another address (AnkiWeb does); `onMoved` gets
+ * the new one, to use from then on.
+ */
+export async function inspect(endpoint: string, hkey: string, collection: string, command?: string, onMoved?: (endpoint: string) => void) {
+	const r = await run<{ decks: { name: string; cards: number }[]; fields: string[]; endpoint?: string }>(
 		{ op: 'inspect', endpoint: normaliseEndpoint(endpoint), hkey, collection },
 		command
 	);
+	if (r.endpoint) onMoved?.(r.endpoint);
+	return { decks: r.decks, fields: r.fields };
 }
 
 /** Syncs duwu's copy and returns the mapped cards. */
-export async function cards(endpoint: string, hkey: string, collection: string, m: Mapping, command?: string): Promise<CardRow[]> {
-	const r = await run<{ cards: { fields: Record<string, string>; type: number; queue: number; interval: number; lapses: number; fails?: number }[] }>(
-		{ op: 'cards', endpoint: normaliseEndpoint(endpoint), hkey, collection, decks: m.decks },
-		command
-	);
+export async function cards(
+	endpoint: string,
+	hkey: string,
+	collection: string,
+	m: Mapping,
+	command?: string,
+	onMoved?: (endpoint: string) => void
+): Promise<CardRow[]> {
+	const r = await run<{
+		cards: { fields: Record<string, string>; type: number; queue: number; interval: number; lapses: number; fails?: number }[];
+		endpoint?: string;
+	}>({ op: 'cards', endpoint: normaliseEndpoint(endpoint), hkey, collection, decks: m.decks }, command);
+	if (r.endpoint) onMoved?.(r.endpoint);
 	const rows: CardRow[] = [];
 	for (const c of r.cards) {
 		const info: CardInfo = {

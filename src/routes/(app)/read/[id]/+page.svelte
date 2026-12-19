@@ -672,7 +672,7 @@
 	.col {
 		position: relative;
 		font-family: var(--serif);
-		font-size: 22px;
+		font-size: var(--read-size, 22px);
 		line-height: 2.05;
 	}
 	.flag {
