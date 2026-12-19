@@ -10,6 +10,7 @@ import { listWords } from '../lists';
 import { DEFAULT_DIFFICULTY, makePlan, type Difficulty, type Plan, type Request } from '../plan/plan';
 import { repairRequest, writeRequest, type Problems } from './prompt';
 import { saveText, vocabulary } from '../texts/store';
+import { struggles } from '../learner/struggles';
 
 /**
  * Writing a text, as a conversation between the server and the reader's
@@ -49,13 +50,17 @@ function userDifficulty(db: DatabaseSync, userId: string): Difficulty {
 	return typeof s.targetCoverage === 'number' ? { targetCoverage: s.targetCoverage } : DEFAULT_DIFFICULTY;
 }
 
+function hardWords(ctx: Context, userId: string): string[] {
+	return struggles(ctx.db, userId, (ctx.now ?? Date.now)()).words.map((w) => w.word);
+}
+
 /** The plan a request would get, without starting anything (for the write form's preview). */
 export function preview(ctx: Context, userId: string, req: Request): Plan {
 	const list = listWords(ctx.db, userId, req.listId);
 	if (!list) throw new GenerationError('That word list does not exist');
 	const { levels, notInterested } = wordLevels(ctx.db, userId);
 	const k = new Knowledge(levels);
-	return makePlan(req, list, levels, notInterested, (c) => k.knowsChar(c), userDifficulty(ctx.db, userId));
+	return makePlan(req, list, levels, notInterested, (c) => k.knowsChar(c), userDifficulty(ctx.db, userId), hardWords(ctx, userId));
 }
 
 export function start(ctx: Context, userId: string, req: Request, language: string): { generationId: string; request: ModelRequest; plan: Plan } {
@@ -63,7 +68,7 @@ export function start(ctx: Context, userId: string, req: Request, language: stri
 	if (!list) throw new GenerationError('That word list does not exist');
 	const { levels, notInterested } = wordLevels(ctx.db, userId);
 	const k = new Knowledge(levels);
-	const plan = makePlan(req, list, levels, notInterested, (c) => k.knowsChar(c), userDifficulty(ctx.db, userId));
+	const plan = makePlan(req, list, levels, notInterested, (c) => k.knowsChar(c), userDifficulty(ctx.db, userId), hardWords(ctx, userId));
 	if (plan.allowed.length < 50)
 		throw new GenerationError('Connect Anki or mark some words you know first: there are too few known words to write with');
 	const request = writeRequest(plan, language);
@@ -106,6 +111,7 @@ function evaluate(ctx: Context, output: GeneratedText, plan: Plan, k: Knowledge)
 	const problems: Problems = {
 		unknown: c.ratio < plan.minCoverage ? unknown : [],
 		poolUsed: c.planned.size,
+		poolWords: [...c.planned.keys()],
 		minPool: plan.minPool,
 		maxPool: plan.maxPool,
 		coveragePercent: Math.round(c.ratio * 1000) / 10,

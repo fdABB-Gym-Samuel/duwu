@@ -13,6 +13,8 @@ export interface CardRow {
 	/** Days; 0 for new cards. */
 	interval: number;
 	lapses: number;
+	/** "Again" presses in the last 30 days of reviews (when the source has the review log). */
+	fails?: number;
 }
 
 export type SnapshotLevel = 'solid' | 'known' | 'learning' | 'seen';

@@ -65,6 +65,8 @@ CREATE TABLE IF NOT EXISTS word_states (
 	level TEXT NOT NULL CHECK (level IN ('solid','known','learning','seen')),
 	interval_days REAL NOT NULL DEFAULT 0,
 	lapses INTEGER NOT NULL DEFAULT 0,
+	-- "Again" presses in the last 30 days of reviews.
+	recent_fails INTEGER NOT NULL DEFAULT 0,
 	due_at INTEGER,
 	updated_at INTEGER NOT NULL,
 	PRIMARY KEY (user_id, source_id, word)
@@ -208,5 +210,8 @@ export function openDb(path: string): DatabaseSync {
 	db.exec('PRAGMA journal_mode = WAL');
 	db.exec('PRAGMA foreign_keys = ON');
 	db.exec(SCHEMA);
+	// Columns added after the first schema.
+	const cols = (db.prepare("SELECT name FROM pragma_table_info('word_states')").all() as { name: string }[]).map((c) => c.name);
+	if (!cols.includes('recent_fails')) db.exec('ALTER TABLE word_states ADD COLUMN recent_fails INTEGER NOT NULL DEFAULT 0');
 	return db;
 }

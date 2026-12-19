@@ -21,6 +21,8 @@ You can share texts to a library, with no name attached. Others then find them s
 
   Without Anki, mark word lists (HSK 2.0, HSK 3.0, frequency, or your own) as known.
 - **New words.** Choose a learn-next list. Each text may use about N of the next 12 unknown words in it; the model picks the ones that fit.
+- **Words you keep forgetting.** duwu reads how often you pressed Again on each card in the last 30 days (from AnkiConnect, your sync server, or the review log in an export), and which words you keep looking up while reading. These go first in every text's practice words. Tick "Write the text around the ones I keep forgetting" to make them the point of the text.
+- **Tools for the model.** While it writes, the model can call duwu: `struggling_words` (the words and characters you keep forgetting), `check_text` (checks a draft exactly as the answer will be checked), `known_words_with` (your words containing a character) and `lookup_word`. Tools are on for Anthropic models and off by default for local ones; switch them per model in Settings.
 - **Models.** Models are called from the browser. Keys are stored only in the browser and sent only to the model's own server. Anthropic models use the official SDK. Ollama, llama.cpp, LM Studio and other OpenAI-style servers work too.
 - **The library.** A shared text gets the host's review first (natural, grammatical, coherent) and is tagged with genre, topics and content flags. Without a review key, the admin approves texts by hand. Texts flagged "strong" are hidden unless a reader turns them on.
 
@@ -84,7 +86,18 @@ npm run check          # types
 nix flake check        # tests, types, the sync helper against a real anki-sync-server, and a NixOS VM test
 ```
 
-With `DUWU_DEV_SEED=1` in `.env`, the dev server seeds an admin account and some sample texts. Open `/dev/login` to sign in without a passkey. Neither works in a production build.
+With `DUWU_DEV_SEED=1` in `.env`, the dev server seeds an admin account (who keeps forgetting a few words) and sample texts, including the 12 from the model evaluation below. Open `/dev/login` to sign in without a passkey. Neither works in a production build.
+
+### Model evaluation
+
+`scripts/eval` runs the real planner and checker without the browser, so any model, or an agent standing in for one, can write texts for test learners (A2, B1, B2):
+
+```sh
+node scripts/eval/run.mjs start [--focus] b1 mystery medium 4   # writes eval/out/<id>.request.md
+node scripts/eval/run.mjs tool <id> check_text '{"text":"…"}'    # the writing tools
+node scripts/eval/run.mjs submit <id> <model> answer.json        # accepted, repair (with the fix list) or failed
+node scripts/eval/run.mjs report                                 # eval/report.md
+```
 
 ## Licence
 

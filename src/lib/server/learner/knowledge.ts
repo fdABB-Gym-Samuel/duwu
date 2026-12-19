@@ -15,27 +15,29 @@ export const LOOKUPS_TO_DEMOTE = 3;
 
 /** Replaces one source's snapshot with these cards (one row per word, its best card). */
 export function saveSnapshot(db: DatabaseSync, userId: string, sourceId: string, cards: CardRow[], now = Date.now()): number {
-	const best = new Map<string, { level: SnapshotLevel; reading?: string; interval: number; lapses: number }>();
+	const best = new Map<string, { level: SnapshotLevel; reading?: string; interval: number; lapses: number; fails: number }>();
 	for (const c of cards) {
 		const level = cardLevel(c);
 		const prev = best.get(c.word);
-		if (!prev) best.set(c.word, { level, reading: c.reading, interval: c.interval, lapses: c.lapses });
+		if (!prev) best.set(c.word, { level, reading: c.reading, interval: c.interval, lapses: c.lapses, fails: c.fails ?? 0 });
 		else
 			best.set(c.word, {
 				level: betterLevel(prev.level, level),
 				reading: prev.reading ?? c.reading,
 				interval: Math.max(prev.interval, c.interval),
-				lapses: Math.min(prev.lapses, c.lapses)
+				lapses: Math.min(prev.lapses, c.lapses),
+				// Every card of a word (recognition, recall) counts towards struggling with it.
+				fails: prev.fails + (c.fails ?? 0)
 			});
 	}
 	const insert = db.prepare(
-		`INSERT INTO word_states (user_id, source_id, word, reading, level, interval_days, lapses, updated_at)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+		`INSERT INTO word_states (user_id, source_id, word, reading, level, interval_days, lapses, recent_fails, updated_at)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
 	);
 	db.exec('BEGIN');
 	try {
 		db.prepare('DELETE FROM word_states WHERE user_id = ? AND source_id = ?').run(userId, sourceId);
-		for (const [word, b] of best) insert.run(userId, sourceId, word, b.reading ?? null, b.level, b.interval, b.lapses, now);
+		for (const [word, b] of best) insert.run(userId, sourceId, word, b.reading ?? null, b.level, b.interval, b.lapses, b.fails, now);
 		db.prepare('UPDATE anki_sources SET last_synced_at = ?, last_error = NULL WHERE id = ? AND user_id = ?').run(now, sourceId, userId);
 		db.exec('COMMIT');
 	} catch (e) {

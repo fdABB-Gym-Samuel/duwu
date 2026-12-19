@@ -74,12 +74,14 @@ const BATCH = 500;
 /** Every card in the mapped decks, as rows. Cards without a word in the field are skipped. */
 export async function snapshot(conn: Connection, m: Mapping, onProgress?: (done: number, total: number) => void): Promise<CardRow[]> {
 	const ids = await call<number[]>(conn, 'findCards', { query: deckQuery(m.decks) });
+	// Older AnkiConnect versions may lack the review-log actions; the words still count.
+	const fails = await recentFails(conn, m).catch(() => new Map<number, number>());
 	const rows: CardRow[] = [];
 	for (let i = 0; i < ids.length; i += BATCH) {
 		const infos = await call<CardInfo[]>(conn, 'cardsInfo', { cards: ids.slice(i, i + BATCH) });
 		for (const c of infos) {
 			const row = rowFromCard(c, m);
-			if (row) rows.push(row);
+			if (row) rows.push({ ...row, fails: fails.get(c.cardId) ?? 0 });
 		}
 		onProgress?.(Math.min(i + BATCH, ids.length), ids.length);
 	}
@@ -101,4 +103,19 @@ export function addNote(
 	note: { deckName: string; modelName: string; fields: Record<string, string>; tags?: string[] }
 ): Promise<number> {
 	return call<number>(conn, 'addNote', { note: { ...note, options: { allowDuplicate: false } } });
+}
+
+/** "Again" presses per card in the last 30 days, for cards in the mapped decks. */
+export async function recentFails(conn: Connection, m: Mapping): Promise<Map<number, number>> {
+	const out = new Map<number, number>();
+	const ids = await call<number[]>(conn, 'findCards', { query: `(${deckQuery(m.decks)}) rated:30:1` });
+	const since = Date.now() - 30 * 86_400_000;
+	for (let i = 0; i < ids.length; i += BATCH) {
+		const reviews = await call<Record<string, { id: number; ease: number; type: number }[]>>(conn, 'getReviewsOfCards', {
+			cards: ids.slice(i, i + BATCH)
+		});
+		for (const [cid, list] of Object.entries(reviews))
+			out.set(Number(cid), list.filter((r) => r.ease === 1 && r.type >= 0 && r.type <= 3 && r.id > since).length);
+	}
+	return out;
 }

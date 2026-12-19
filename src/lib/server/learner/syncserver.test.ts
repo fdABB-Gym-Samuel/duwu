@@ -19,12 +19,12 @@ describe('sync server client', () => {
 	test('maps the helper cards like AnkiConnect cards', async () => {
 		const helper = fakeHelper({
 			cards: [
-				{ fields: { Front: '辣椒', Back: 'chili' }, type: 2, queue: 2, interval: 30, lapses: 0 },
+				{ fields: { Front: '辣椒', Back: 'chili' }, type: 2, queue: 2, interval: 30, lapses: 0, fails: 3 },
 				{ fields: { Front: 'hello', Back: '' }, type: 0, queue: 0, interval: 0, lapses: 0 }
 			]
 		});
 		const rows = await cards('https://anki.example.org', 'k', '/tmp/x', { decks: ['Chinese'], wordField: 'Front' }, helper);
-		expect(rows).toEqual([{ word: '辣椒', reading: undefined, state: 'review', interval: 30, lapses: 0 }]);
+		expect(rows).toEqual([{ word: '辣椒', reading: undefined, state: 'review', interval: 30, lapses: 0, fails: 3 }]);
 	});
 
 	test('helper errors keep their kind', async () => {

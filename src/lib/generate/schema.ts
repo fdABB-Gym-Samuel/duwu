@@ -1,3 +1,4 @@
+import type { ToolDef } from './tools';
 /**
  * What a model returns, shared by the server (which checks it) and the browser
  * (which asks the model for it). Kept as plain JSON Schema so any provider
@@ -97,6 +98,8 @@ export interface ModelRequest {
 	schema?: object;
 	schemaName?: string;
 	maxTokens: number;
+	/** Tools the model may call before answering (the caller runs them). */
+	tools?: ToolDef[];
 }
 
 /** Validates the shape of a generated text (the server re-checks everything else). */

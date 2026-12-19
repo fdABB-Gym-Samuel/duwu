@@ -72,6 +72,30 @@ export function readableFromParts(word: string, k: Knowledge): boolean {
 	return ok[chars.length];
 }
 
+/**
+ * The new words inside a longer token that splits into known words and new
+ * words, such as 很着急 (很 + 着急) when jieba keeps it whole. Null when it
+ * doesn't split that way. Prefers the split with the fewest pieces.
+ */
+export function newWordsInside(word: string, k: Knowledge, pool: Set<string>): string[] | null {
+	const chars = [...word];
+	if (chars.length < 2) return null;
+	// best[i]: fewest pieces for the first i characters, and the new words used.
+	const best: ({ pieces: number; fresh: string[] } | null)[] = [{ pieces: 0, fresh: [] }];
+	for (let i = 1; i <= chars.length; i++) {
+		best[i] = null;
+		for (let j = 0; j < i; j++) {
+			const prev = best[j];
+			if (!prev || (j === 0 && i === chars.length)) continue;
+			const piece = chars.slice(j, i).join('');
+			const fresh = pool.has(piece) ? [...prev.fresh, piece] : k.covers(piece) ? prev.fresh : null;
+			if (fresh && (!best[i] || prev.pieces + 1 < best[i]!.pieces)) best[i] = { pieces: prev.pieces + 1, fresh };
+		}
+	}
+	const r = best[chars.length];
+	return r && r.fresh.length ? r.fresh : null;
+}
+
 /** How much of a text the reader already knows, and which unknown words it uses. */
 export function coverage(tokens: Token[], k: Knowledge, pool: Iterable<string> = []): Coverage {
 	const inPool = new Set(pool);
@@ -82,12 +106,25 @@ export function coverage(tokens: Token[], k: Knowledge, pool: Iterable<string> =
 	for (const t of tokens) {
 		if (t.kind !== 'word') continue;
 		words++;
-		if (k.covers(t.text) || readableFromParts(t.text, k)) {
+		if (k.covers(t.text)) {
 			covered++;
 			continue;
 		}
-		const into = inPool.has(t.text) ? planned : unplanned;
-		into.set(t.text, (into.get(t.text) ?? 0) + 1);
+		// A new word counts as used even when its parts are known (只是 from 只 and 是).
+		if (inPool.has(t.text)) {
+			planned.set(t.text, (planned.get(t.text) ?? 0) + 1);
+			continue;
+		}
+		if (readableFromParts(t.text, k)) {
+			covered++;
+			continue;
+		}
+		const inside = newWordsInside(t.text, k, inPool);
+		if (inside) {
+			for (const w of inside) planned.set(w, (planned.get(w) ?? 0) + 1);
+			continue;
+		}
+		unplanned.set(t.text, (unplanned.get(t.text) ?? 0) + 1);
 	}
 	return { words, covered, ratio: words === 0 ? 1 : covered / words, planned, unplanned };
 }

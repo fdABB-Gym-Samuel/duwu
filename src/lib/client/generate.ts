@@ -1,6 +1,8 @@
 import { api } from './api';
 import { callerForRole } from './models';
 import type { ModelRequest } from '../generate/schema';
+import { usesTools } from '../generate/providers';
+import { WRITER_TOOLS, type ToolRunner } from '../generate/tools';
 
 /**
  * Writing a text: the server plans and checks, the reader's model writes. Up
@@ -19,6 +21,7 @@ export interface PlanSummary {
 export type Progress =
 	| { step: 'planning' }
 	| { step: 'writing'; attempt: number; model: string }
+	| { step: 'looking'; attempt: number; tool: string }
 	| { step: 'checking'; attempt: number }
 	| { step: 'fixing'; attempt: number; problems: string[] };
 
@@ -30,6 +33,8 @@ export interface WriteInput {
 	target: number;
 	poolSize: number;
 	excluded: string[];
+	/** A text for practising the words they keep forgetting. */
+	focus?: boolean;
 }
 
 export async function writeText(input: WriteInput, onProgress: (p: Progress) => void, signal?: AbortSignal): Promise<string> {
@@ -37,9 +42,17 @@ export async function writeText(input: WriteInput, onProgress: (p: Progress) => 
 	const { caller, model } = callerForRole('writer');
 	const start = await api.post<{ generationId: string; request: ModelRequest; plan: PlanSummary }>('/api/generate', input);
 	let request = start.request;
+	const tools = usesTools(model);
 	for (let attempt = 1; ; attempt++) {
 		onProgress({ step: 'writing', attempt, model: model.model });
-		const answer = await caller(request, signal);
+		// The model may look things up while it writes; each call goes to duwu.
+		const runTool: ToolRunner = async (name, toolInput) => {
+			onProgress({ step: 'looking', attempt, tool: name });
+			const r = await api.post<{ result: unknown }>(`/api/generate/${start.generationId}/tool`, { name, input: toolInput });
+			onProgress({ step: 'writing', attempt, model: model.model });
+			return r.result;
+		};
+		const answer = tools ? await caller({ ...request, tools: WRITER_TOOLS }, signal, runTool) : await caller(request, signal);
 		onProgress({ step: 'checking', attempt });
 		const out = await api.post<
 			| { status: 'accepted'; textId: string }

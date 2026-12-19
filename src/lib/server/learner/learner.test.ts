@@ -163,6 +163,17 @@ function makePackage(schema: 11 | 18): Uint8Array {
 		(2, 7, '<b>面馆</b>' || char(31) || 'miàn guǎn' || char(31) || 'noodle shop'),
 		(3, 7, '你好' || char(31) || 'nǐ hǎo' || char(31) || 'hello');
 		INSERT INTO cards VALUES (1, 1, 3, 2, 2, 30, 0), (2, 2, 2, 1, 1, -600, 0), (3, 3, 1, 2, 2, 100, 0);`);
+	if (schema === 18) {
+		// Fails count back 30 days from the last review: 面馆 twice; 辣椒's fail is too old.
+		const day = 86_400_000;
+		const last = 1_700_000_000_000;
+		db.exec('CREATE TABLE revlog (id INTEGER PRIMARY KEY, cid INTEGER, ease INTEGER, type INTEGER)');
+		const r = db.prepare('INSERT INTO revlog VALUES (?, ?, ?, ?)');
+		r.run(last - 40 * day, 1, 1, 1);
+		r.run(last - 2 * day, 2, 1, 0);
+		r.run(last - day, 2, 1, 2);
+		r.run(last, 2, 3, 2);
+	}
 	db.close();
 	const data = readFileSync(path);
 	rmSync(dir, { recursive: true, force: true });
@@ -182,8 +193,8 @@ describe('uploaded exports', () => {
 			expect(info.fields).toEqual(['Hanzi', 'Pinyin', 'Meaning']);
 			const rows = readPackage(pkg, { decks: ['Chinese'], wordField: 'Hanzi', readingField: 'Pinyin' });
 			expect(rows).toEqual([
-				{ word: '辣椒', reading: 'là jiāo', state: 'review', interval: 30, lapses: 0 },
-				{ word: '面馆', reading: 'miàn guǎn', state: 'learning', interval: 0, lapses: 0 }
+				{ word: '辣椒', reading: 'là jiāo', state: 'review', interval: 30, lapses: 0, fails: 0 },
+				{ word: '面馆', reading: 'miàn guǎn', state: 'learning', interval: 0, lapses: 0, fails: schema === 18 ? 2 : 0 }
 			]);
 		});
 	}

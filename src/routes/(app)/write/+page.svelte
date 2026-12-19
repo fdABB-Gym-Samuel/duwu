@@ -28,6 +28,8 @@
 	let share = $state(true);
 	let pool = $state<{ word: string; gloss?: string }[]>([]);
 	let practise = $state<string[]>([]);
+	let struggling = $state<string[]>([]);
+	let focus = $state(false);
 	let previewError = $state('');
 	let writer = $state<SavedModel | null>(null);
 	let progress = $state<Progress | null>(null);
@@ -41,10 +43,12 @@
 	$effect(() => {
 		const body = { listId, poolSize: POOL, target, excluded: [...excluded] };
 		previewError = '';
-		api.post<{ pool: typeof pool; practise: string[] }>('/api/generate/preview', body)
+		api.post<{ pool: typeof pool; practise: string[]; struggling: string[] }>('/api/generate/preview', body)
 			.then((r) => {
 				pool = r.pool;
 				practise = r.practise;
+				struggling = r.struggling;
+				if (!r.struggling.length) focus = false;
 				if (target > r.pool.length) target = Math.max(1, r.pool.length);
 			})
 			.catch((e) => (previewError = message(e)));
@@ -62,7 +66,7 @@
 		controller = new AbortController();
 		try {
 			const textId = await writeText(
-				{ genre, topic: topic.trim() || undefined, length, listId, target, poolSize: POOL, excluded },
+				{ genre, topic: topic.trim() || undefined, length, listId, target, poolSize: POOL, excluded, focus },
 				(p) => (progress = p),
 				controller.signal
 			);
@@ -74,6 +78,13 @@
 		}
 	}
 
+	const TOOL_TEXT: Record<string, string> = {
+		struggling_words: 'Looking at the words you keep forgetting…',
+		check_text: 'Checking its draft against your words…',
+		known_words_with: 'Looking for words you know…',
+		lookup_word: 'Looking up a word…'
+	};
+
 	const stepText = (p: Progress) =>
 		p.step === 'planning'
 			? 'Planning the lesson…'
@@ -81,7 +92,9 @@
 				? p.attempt === 1
 					? `${p.model} is writing…`
 					: `${p.model} is fixing it (round ${p.attempt})…`
-				: p.step === 'checking'
+				: p.step === 'looking'
+					? TOOL_TEXT[p.tool] ?? 'Looking something up…'
+					: p.step === 'checking'
 					? 'Checking every word against yours…'
 					: `A few words to fix: ${p.problems.slice(0, 6).join('、')}`;
 </script>
@@ -139,8 +152,15 @@
 	<div class="row">
 		<div class="k"><b>复习</b><small>Also practise</small></div>
 		<div class="v">
-			{#if practise.length}<span class="practise">{practise.join(' · ')}</span> <span class="muted">words you’re learning</span>
-			{:else}<span class="muted">Words you’re learning show up here once Anki is connected.</span>{/if}
+			{#if practise.length}
+				<span class="practise">
+					{#each practise as w, i (w)}{#if i}<span class="sep"> · </span>{/if}<span class:hard={struggling.includes(w)}>{w}</span>{/each}
+				</span>
+				<span class="muted">{struggling.length ? 'red: words you keep forgetting' : 'words you’re learning'}</span>
+				{#if struggling.length}
+					<label class="focus"><input type="checkbox" bind:checked={focus} /> Write the text around the ones I keep forgetting</label>
+				{/if}
+			{:else}<span class="muted">Words you’re learning, and the ones you keep forgetting, show up here once Anki is connected.</span>{/if}
 		</div>
 	</div>
 
@@ -301,6 +321,20 @@
 	.practise {
 		font-family: var(--serif);
 		font-size: 18px;
+	}
+	.practise .hard {
+		color: var(--red);
+	}
+	.sep {
+		color: var(--faint);
+	}
+	.focus {
+		display: flex;
+		gap: 8px;
+		align-items: center;
+		margin-top: 6px;
+		font-size: 14px;
+		color: var(--ink-2);
 	}
 	.muted {
 		color: var(--muted);

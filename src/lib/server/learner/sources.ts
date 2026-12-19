@@ -253,7 +253,8 @@ export function receiveRows(env: SourceEnv, userId: string, id: string, rows: un
 			reading: typeof r.reading === 'string' ? r.reading.slice(0, 60) : undefined,
 			state: r.state,
 			interval: Math.max(0, Math.min(36500, Number(r.interval) || 0)),
-			lapses: Math.max(0, Math.min(1000, Number(r.lapses) || 0))
+			lapses: Math.max(0, Math.min(1000, Number(r.lapses) || 0)),
+			fails: Math.max(0, Math.min(1000, Number(r.fails) || 0))
 		});
 	}
 	return record(env, userId, id, clean);

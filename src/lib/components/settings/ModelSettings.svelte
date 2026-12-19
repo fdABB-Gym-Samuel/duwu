@@ -3,7 +3,7 @@
 	import { onMount } from 'svelte';
 	import { Check, Trash2 } from '@lucide/svelte';
 	import { loadModels, saveModels, testModel, type ModelSettings, type SavedModel } from '../../client/models';
-	import { ANTHROPIC_MODELS, DEFAULT_ANTHROPIC_MODEL, type ProviderKind } from '../../generate/providers';
+	import { ANTHROPIC_MODELS, DEFAULT_ANTHROPIC_MODEL, usesTools, type ProviderKind } from '../../generate/providers';
 	import { message } from '../../client/api';
 
 	let { origin }: { origin: string } = $props();
@@ -87,6 +87,14 @@
 						</button>
 						<button class="tag" aria-pressed={settings.explainer === m.id} onclick={() => setRole('explainer', m.id)}>
 							{#if settings.explainer === m.id}<Check size={12} />{/if} Explanations
+						</button>
+						<button
+							class="tag"
+							aria-pressed={usesTools(m)}
+							onclick={() => ((m.tools = !usesTools(m)), persist())}
+							title="While writing, the model may ask duwu which words you keep forgetting and check its draft against your words. Turn off if a local model stumbles over tool calls."
+						>
+							{#if usesTools(m)}<Check size={12} />{/if} Looks up your words
 						</button>
 						<button class="btn small remove" onclick={() => remove(m.id)} aria-label="Remove {name(m)}"><Trash2 size={14} /></button>
 					</div>

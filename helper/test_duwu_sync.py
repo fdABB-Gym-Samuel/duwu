@@ -77,9 +77,16 @@ def main():
         note = phone.new_note(basic)
         note["Front"], note["Back"] = "排队", "to queue"
         phone.add_note(note, deck)
+        # Two "Again" presses on 辣椒 today, and one long ago (outside the 30 days).
+        cid = phone.find_cards("Front:辣椒")[0]
+        now_ms = int(time.time() * 1000)
+        for i, at in enumerate([now_ms, now_ms + 1, now_ms - 40 * 86400 * 1000]):
+            phone.db.execute("INSERT INTO revlog (id, cid, usn, ease, ivl, lastIvl, factor, time, type) VALUES (?, ?, -1, 1, 0, 0, 0, 1000, 1)", at, cid)
         phone.sync_collection(auth, sync_media=False)
         got = helper({"op": "cards", "endpoint": endpoint, "hkey": login["hkey"], "collection": str(tmp / "duwu.anki2"), "decks": ["Chinese"]})
         assert sorted(c["fields"]["Front"] for c in got["cards"]) == ["排队", "辣椒", "面馆"], got
+        fails = {c["fields"]["Front"]: c["fails"] for c in got["cards"]}
+        assert fails == {"排队": 0, "辣椒": 2, "面馆": 0}, fails
 
         # Wrong password.
         bad = helper({"op": "login", "endpoint": endpoint, "username": "phone", "password": "nope"})

@@ -13,3 +13,4 @@ vite.config.ts.timestamp-*
 .impeccable/review/
 *.db-*
 dev-collections/
+/eval/

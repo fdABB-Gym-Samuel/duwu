@@ -6,7 +6,7 @@ import { GENRES } from '../../../lib/generate/genres';
 import type { Request as PlanRequest } from '../../../lib/server/plan/plan';
 
 /**
- * POST /api/generate {genre, topic?, length, listId, target, poolSize, excluded?}
+ * POST /api/generate {genre, topic?, length, listId, target, poolSize, excluded?, focus?}
  * Plans a text; returns the model request for the browser to send to the reader's model.
  */
 export const POST = ({ request, locals }) =>
@@ -20,7 +20,7 @@ export const POST = ({ request, locals }) =>
 		const poolSize = Math.max(1, Math.min(30, Math.floor(Number(b.poolSize) || 12)));
 		const topic = typeof b.topic === 'string' ? b.topic.slice(0, 200) : undefined;
 		const excluded = Array.isArray(b.excluded) ? b.excluded.filter((w) => typeof w === 'string').slice(0, 100) : [];
-		const r = start(app, user.id, { genre: b.genre, topic, length: b.length, listId: String(b.listId), target, poolSize, excluded }, user.language);
+		const r = start(app, user.id, { genre: b.genre, topic, length: b.length, listId: String(b.listId), target, poolSize, excluded, focus: b.focus === true }, user.language);
 		return json({
 			generationId: r.generationId,
 			request: r.request,

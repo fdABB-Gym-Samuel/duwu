@@ -5,7 +5,11 @@ import { initSegmenter } from '../text/segment';
 import { numberedToMarks } from '../text/pinyin';
 import { parseHsk } from '../text/hsk';
 import { builtinLists, createList, parseWordList, seedBuiltinLists, listsFor, listWords } from '../lists';
-import { markKnown } from '../learner/knowledge';
+import { markKnown, recordEvent, saveSnapshot } from '../learner/knowledge';
+import { struggles } from '../learner/struggles';
+import { runTool } from './tools';
+import { openAiCompatibleCaller } from '../../generate/providers';
+import { WRITER_TOOLS } from '../../generate/tools';
 import { adjustDifficulty, choosePool, makePlan } from '../plan/plan';
 import { start, submit, MAX_ATTEMPTS, type Context } from './service';
 import { writeRequest } from './prompt';
@@ -165,5 +169,105 @@ describe('generation', () => {
 	test('a reader with too few known words is told to connect Anki first', () => {
 		const ctx = setup();
 		expect(() => start(ctx, 'v', { ...REQ, listId: 'hsk2-1' }, 'en')).toThrow();
+	});
+});
+
+describe('struggling words and the writing tools', () => {
+	/** u keeps failing 牛肉 and 菜单 in Anki and keeps looking up 暖和. */
+	function struggling(ctx: Context) {
+		saveSnapshot(ctx.db, 'u', 'anki', [
+			{ word: '牛肉', state: 'review', interval: 3, lapses: 4, fails: 3 },
+			{ word: '菜单', state: 'review', interval: 3, lapses: 1, fails: 1 },
+			{ word: '老板', state: 'review', interval: 40, lapses: 0, fails: 0 }
+		], 500);
+		for (let i = 0; i < 3; i++) recordEvent(ctx.db, 'u', '暖和', 'lookup', null, 900);
+	}
+
+	test('struggles rank Anki fails over lookups and find shared characters', () => {
+		const ctx = setup();
+		struggling(ctx);
+		saveSnapshot(ctx.db, 'u', 'anki2', [{ word: '牛奶', state: 'review', interval: 3, lapses: 0, fails: 1 }], 500);
+		const s = struggles(ctx.db, 'u', 1_000);
+		expect(s.words.map((w) => [w.word, w.fails, w.lookups])).toEqual([
+			['牛肉', 3, 0],
+			['暖和', 0, 3],
+			['牛奶', 1, 0],
+			['菜单', 1, 0]
+		]);
+		expect(s.characters[0]).toEqual({ char: '牛', score: 8, words: ['牛肉', '牛奶'] });
+	});
+
+	test('the plan practises struggling words first, and focus says so in the prompt', () => {
+		const ctx = setup();
+		struggling(ctx);
+		const { request, plan } = start(ctx, 'u', { ...REQ, focus: true }, 'en');
+		expect(plan.practise.slice(0, 3)).toEqual(['牛肉', '暖和', '菜单']);
+		expect(request.messages[0].content).toMatch(/keeps forgetting\. Use as many of these as fit naturally[^\n]*牛肉、暖和、菜单/);
+	});
+
+	test('a new word counts as used even when its parts are known', () => {
+		const ctx = setup();
+		markKnown(ctx.db, 'u', ['只', '是'], 0);
+		const id = createList(ctx.db, 'u', 'Parts', [{ word: '只是' }, { word: '辣椒' }]);
+		const { generationId } = start(ctx, 'u', { ...REQ, listId: id, target: 2, poolSize: 2 }, 'en');
+		const r = runTool(ctx, 'u', generationId, 'check_text', { text: '面馆很小，只是很暖和。' }) as { new_words_used: { word: string }[] };
+		expect(r.new_words_used.map((w) => w.word)).toEqual(['只是']);
+	});
+
+	test('tools answer from the reader’s words, only for their own unfinished generation', () => {
+		const ctx = setup();
+		struggling(ctx);
+		const { generationId } = start(ctx, 'u', REQ, 'en');
+		const s = runTool(ctx, 'u', generationId, 'struggling_words', { limit: 2 }) as { words: { word: string; pinyin: string; failed_in_anki_last_30_days: number }[] };
+		expect(s.words.map((w) => w.word)).toEqual(['牛肉', '暖和']);
+		expect(s.words[0]).toMatchObject({ pinyin: 'niú ròu', failed_in_anki_last_30_days: 3 });
+
+		const c = runTool(ctx, 'u', generationId, 'check_text', { text: '【小林】吃了一碗牛肉面，没有带伞，可是他很着急，因为约会要迟到了。' }) as Record<string, unknown>;
+		expect((c.not_in_learners_list as { word: string }[]).map((w) => w.word)).toEqual(expect.arrayContaining(['约会', '迟到']));
+		expect(c.new_words_used).toEqual([{ word: '着急', count: 1 }]);
+		expect(c.passes_word_checks).toBe(false);
+
+		const k = runTool(ctx, 'u', generationId, 'known_words_with', { character: '牛' }) as { words: { word: string }[] };
+		expect(k.words.map((w) => w.word)).toContain('牛肉');
+		expect(runTool(ctx, 'u', generationId, 'lookup_word', { word: '辣椒' })).toMatchObject({ learner_knows: 'unknown', is_new_word: true, pinyin: 'là jiāo' });
+		expect(runTool(ctx, 'u', generationId, 'nope', {})).toEqual({ error: 'No tool named nope' });
+
+		expect(() => runTool(ctx, 'v', generationId, 'struggling_words', {})).toThrow(/No such generation/);
+		submit(ctx, 'u', generationId, 'm', STORY);
+		expect(() => runTool(ctx, 'u', generationId, 'struggling_words', {})).toThrow(/finished/);
+	});
+});
+
+describe('model tool calls', () => {
+	test('an OpenAI-style model calls a tool, gets the answer, then writes', async () => {
+		const bodies: { messages: { role: string; content: string | null; tool_call_id?: string }[]; tools?: unknown[] }[] = [];
+		const replies = [
+			{ choices: [{ message: { content: null, tool_calls: [{ id: 'c1', type: 'function', function: { name: 'struggling_words', arguments: '{"limit":5}' } }] }, finish_reason: 'tool_calls' }] },
+			{ choices: [{ message: { content: '{"title":"t"}' }, finish_reason: 'stop' }] }
+		];
+		const fakeFetch = (async (_url: string, init: { body: string }) => {
+			bodies.push(JSON.parse(init.body));
+			return new Response(JSON.stringify(replies[bodies.length - 1]));
+		}) as unknown as typeof fetch;
+		const calls: [string, unknown][] = [];
+		const caller = openAiCompatibleCaller({ kind: 'openai-compatible', model: 'm' }, fakeFetch);
+		const a = await caller({ system: 's', messages: [{ role: 'user', content: 'u' }], schema: {}, maxTokens: 10, tools: WRITER_TOOLS }, undefined, async (name, input) => {
+			calls.push([name, input]);
+			return { words: ['牛肉'] };
+		});
+		expect(calls).toEqual([['struggling_words', { limit: 5 }]]);
+		expect(a.output).toEqual({ title: 't' });
+		expect(bodies[0].tools).toHaveLength(WRITER_TOOLS.length);
+		expect(bodies[1].messages.at(-1)).toEqual({ role: 'tool', tool_call_id: 'c1', content: '{"words":["牛肉"]}' });
+	});
+
+	test('without a tool runner, no tools are offered', async () => {
+		let sent: { tools?: unknown } = {};
+		const fakeFetch = (async (_url: string, init: { body: string }) => {
+			sent = JSON.parse(init.body);
+			return new Response(JSON.stringify({ choices: [{ message: { content: 'hi' } }] }));
+		}) as unknown as typeof fetch;
+		await openAiCompatibleCaller({ kind: 'openai-compatible', model: 'm' }, fakeFetch)({ system: 's', messages: [], maxTokens: 10, tools: WRITER_TOOLS });
+		expect(sent.tools).toBeUndefined();
 	});
 });

@@ -7,7 +7,7 @@ Reads one JSON request on stdin and writes one JSON answer on stdout.
   {"op": "inspect", "endpoint": URL, "hkey": ..., "collection": PATH}
       -> {"decks": [{"name", "cards"}], "fields": [...]}
   {"op": "cards", "endpoint": URL, "hkey": ..., "collection": PATH, "decks": [...]}
-      -> {"cards": [{"fields": {name: value}, "type", "queue", "interval", "lapses"}]}
+      -> {"cards": [{"fields": {name: value}, "type", "queue", "interval", "lapses", "fails"}]}
 
 Errors: {"error": message, "kind": "auth" | "network" | "empty" | "other"}.
 
@@ -17,6 +17,7 @@ Media is not synced. The collection path is duwu's own copy, one per user.
 """
 
 import json
+import time
 import sys
 
 from anki.collection import Collection, SyncAuth
@@ -82,9 +83,14 @@ def cards(col, req):
     pull(col, req)
     wanted = deck_ids(col, req["decks"])
     field_names = {m["id"]: [f["name"] for f in sorted(m["flds"], key=lambda f: f["ord"])] for m in col.models.all()}
+    # "Again" presses per card in the last 30 days.
+    since = (int(time.time()) - 30 * 86400) * 1000
+    fails = dict(col.db.all(
+        "SELECT cid, COUNT(*) FROM revlog WHERE ease = 1 AND type IN (0, 1, 2, 3) AND id > ? GROUP BY cid", since
+    ))
     out = []
-    for did, ctype, queue, ivl, lapses, mid, flds in col.db.all(
-        "SELECT c.did, c.type, c.queue, c.ivl, c.lapses, n.mid, n.flds FROM cards c JOIN notes n ON n.id = c.nid"
+    for cid, did, ctype, queue, ivl, lapses, mid, flds in col.db.all(
+        "SELECT c.id, c.did, c.type, c.queue, c.ivl, c.lapses, n.mid, n.flds FROM cards c JOIN notes n ON n.id = c.nid"
     ):
         if did not in wanted:
             continue
@@ -96,6 +102,7 @@ def cards(col, req):
             "queue": queue,
             "interval": max(0, ivl),
             "lapses": lapses,
+            "fails": fails.get(cid, 0),
         })
     return {"cards": out}
 

@@ -22,6 +22,8 @@ export interface Request {
 	poolSize: number;
 	/** Words the reader removed from the pool this time. */
 	excluded?: string[];
+	/** Make practising the words they keep forgetting a goal of this text. */
+	focus?: boolean;
 }
 
 export interface Plan {
@@ -31,7 +33,10 @@ export interface Plan {
 	pool: ListWord[];
 	minPool: number;
 	maxPool: number;
+	/** Words the reader knows but keeps forgetting (first), then words still being learned. */
 	practise: string[];
+	/** The reader asked for a text around the words they keep forgetting. */
+	focus: boolean;
 	/** Coverage the text must reach (known or seen, pool words count as unknown). */
 	minCoverage: number;
 	/** Coverage the model is asked to aim for. */
@@ -95,7 +100,9 @@ export function makePlan(
 	levels: Map<string, Level>,
 	notInterested: Set<string>,
 	knowsChar: (c: string) => boolean,
-	difficulty: Difficulty = DEFAULT_DIFFICULTY
+	difficulty: Difficulty = DEFAULT_DIFFICULTY,
+	/** Words they keep forgetting, worst first (see learner/struggles). */
+	struggling: string[] = []
 ): Plan {
 	const pool = choosePool(list, levels, notInterested, knowsChar, req.poolSize, req.excluded);
 	const target = Math.max(1, Math.min(req.target, pool.length));
@@ -114,7 +121,8 @@ export function makePlan(
 		pool,
 		minPool: Math.max(1, target - 1),
 		maxPool: Math.min(pool.length, target + 2),
-		practise: learning.slice(0, MAX_PRACTISE),
+		practise: [...new Set([...struggling.filter((w) => levels.has(w) && levels.get(w) !== 'unknown' && !notInterested.has(w)), ...learning])].slice(0, MAX_PRACTISE),
+		focus: !!req.focus,
 		minCoverage: MIN_COVERAGE,
 		targetCoverage,
 		allowed

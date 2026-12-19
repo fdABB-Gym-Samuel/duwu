@@ -76,7 +76,7 @@ export function inspect(endpoint: string, hkey: string, collection: string, comm
 
 /** Syncs duwu's copy and returns the mapped cards. */
 export async function cards(endpoint: string, hkey: string, collection: string, m: Mapping, command?: string): Promise<CardRow[]> {
-	const r = await run<{ cards: { fields: Record<string, string>; type: number; queue: number; interval: number; lapses: number }[] }>(
+	const r = await run<{ cards: { fields: Record<string, string>; type: number; queue: number; interval: number; lapses: number; fails?: number }[] }>(
 		{ op: 'cards', endpoint: normaliseEndpoint(endpoint), hkey, collection, decks: m.decks },
 		command
 	);
@@ -94,7 +94,7 @@ export async function cards(endpoint: string, hkey: string, collection: string, 
 			lapses: c.lapses
 		};
 		const row = rowFromCard(info, m);
-		if (row) rows.push(row);
+		if (row) rows.push({ ...row, fails: Number(c.fails) || 0 });
 	}
 	return rows;
 }

@@ -3,12 +3,14 @@ import { createSession } from './auth';
 import { markKnown } from './learner/knowledge';
 import { listWords } from './lists';
 import { checkGenerated } from './text/sections';
-import { segment } from './text/segment';
 import { saveText, vocabulary } from './texts/store';
 import { setTags } from './texts/library';
+import { acceptWord, segment } from './text/segment';
+// Texts written by Haiku, Sonnet, Opus and Fable in the model evaluation (scripts/eval).
+import EVALUATED from './dev-samples.json';
 
 /**
- * Dev only: a signed-in admin with HSK 1–3 known and a few sample texts, so
+ * Dev only: a signed-in admin who knows HSK 3.0 levels 1–4 and keeps forgetting a few words, and some sample texts, so
  * every page can be seen without a passkey or a model. Never in builds.
  */
 
@@ -81,12 +83,20 @@ export function devSeed(app: App): void {
 		markKnown(db, 'dev', words, 0);
 		markKnown(db, 'writer', words, 0);
 	}
-	for (const s of SAMPLES) {
+	// A few words the dev user keeps failing in "Anki" (for the struggling-words tools).
+	const now = Date.now();
+	const fail = db.prepare(
+		"INSERT INTO word_states (user_id, source_id, word, level, interval_days, lapses, recent_fails, updated_at) VALUES ('dev', 'dev-anki', ?, 'known', 3, ?, ?, ?)"
+	);
+	for (const [w, n] of [['着急', 4], ['辣椒', 3], ['危险', 3], ['醒', 2], ['矛盾', 2], ['危机', 2]] as const) fail.run(w, n, n, now);
+	const all = [...SAMPLES.map((s) => ({ ...s, model: 'sample', declared_words: [] as string[] })), ...EVALUATED];
+	for (const s of all) {
+		for (const w of s.declared_words) if (app.dict.has(w)) acceptWord(w);
 		const checked = checkGenerated({ sections: s.sections, translations: s.translations });
 		const seg = segment(checked.marked);
 		const id = saveText(
 			db,
-			{ title: s.title, plain: checked.plain, sections: checked.sections, translations: checked.translations, language: 'en', tokens: seg.tokens, model: 'sample', genre: s.genre },
+			{ title: s.title, plain: checked.plain, sections: checked.sections, translations: checked.translations, language: 'en', tokens: seg.tokens, model: s.model, genre: s.genre },
 			vocabulary(seg.tokens, app.dict, app.hsk)
 		);
 		const out = { textId: id };

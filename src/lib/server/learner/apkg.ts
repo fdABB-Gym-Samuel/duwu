@@ -100,10 +100,11 @@ export function readPackage(pkg: Uint8Array, m: { decks: string[]; wordField: st
 		const wanted = new Set<number>();
 		for (const [id, name] of s.deckNames)
 			if (m.decks.some((d) => name === d || name.startsWith(d + '::'))) wanted.add(id);
+		const fails = recentFails(db);
 		const rows: CardRow[] = [];
 		const cards = db
-			.prepare('SELECT c.did, c.type, c.queue, c.ivl, c.lapses, n.mid, n.flds FROM cards c JOIN notes n ON n.id = c.nid')
-			.all() as { did: number; type: number; queue: number; ivl: number; lapses: number; mid: number; flds: string }[];
+			.prepare('SELECT c.id, c.did, c.type, c.queue, c.ivl, c.lapses, n.mid, n.flds FROM cards c JOIN notes n ON n.id = c.nid')
+			.all() as { id: number; did: number; type: number; queue: number; ivl: number; lapses: number; mid: number; flds: string }[];
 		for (const c of cards) {
 			if (!wanted.has(Number(c.did))) continue;
 			const names = s.fieldNames.get(Number(c.mid)) ?? [];
@@ -119,11 +120,32 @@ export function readPackage(pkg: Uint8Array, m: { decks: string[]; wordField: st
 				state: stateFromAnki(Number(c.type), Number(c.queue)),
 				// Negative intervals are seconds (learning steps); count them as 0 days.
 				interval: Math.max(0, Number(c.ivl)),
-				lapses: Number(c.lapses)
+				lapses: Number(c.lapses),
+				fails: fails.get(Number(c.id)) ?? 0
 			});
 		}
 		return rows;
 	} finally {
 		close();
 	}
+}
+
+export const FAIL_WINDOW_DAYS = 30;
+
+/**
+ * "Again" presses per card in the 30 days before the last review in the
+ * package (so an older export still shows what was hard then).
+ */
+function recentFails(db: DatabaseSync): Map<number, number> {
+	const out = new Map<number, number>();
+	try {
+		const last = db.prepare('SELECT MAX(id) AS m FROM revlog').get() as { m: number | null };
+		if (last.m === null) return out;
+		const since = Number(last.m) - FAIL_WINDOW_DAYS * 86_400_000;
+		for (const r of db.prepare('SELECT cid, COUNT(*) AS n FROM revlog WHERE ease = 1 AND type IN (0, 1, 2, 3) AND id > ? GROUP BY cid').all(since) as { cid: number; n: number }[])
+			out.set(Number(r.cid), Number(r.n));
+	} catch {
+		// No review log in this package.
+	}
+	return out;
 }

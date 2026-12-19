@@ -14,13 +14,15 @@ Vocabulary is the hard rule. The learner knows the words in their word list. Use
 
 Names (people, places, shops, pets) may be invented freely. Mark every occurrence of a name like this: 【小林】. Use plain names made of common characters.
 
-Divide the text into sections: units of meaning, usually one or two sentences. Keep a line of dialogue with its speaker ("她笑着问：“吃什么？”" stays together). The sections, joined in order, must be exactly the whole text, punctuation included.
+Divide the text into sections: units of meaning, usually one or two sentences. Keep a line of dialogue with its speaker ("她笑着问：“吃什么？”" stays together). The sections, joined in order with nothing between them, must be exactly the whole text, punctuation included; start a section with a line break (\n) to begin a new paragraph.
 
 Translate each section into the learner's language, one translation per section, written with the whole text in view so pronouns, tone and references are right.
 
 Give the text a short Chinese title using words the learner knows.
 
-If you deliberately use a word that a dictionary might not list (a set phrase, a new compound), list it in declared_words. Otherwise leave declared_words empty.`;
+If you deliberately use a word that a dictionary might not list (a set phrase, a new compound), list it in declared_words. Otherwise leave declared_words empty.
+
+If you have tools, use them: struggling_words shows the words this learner keeps forgetting (work some in where they fit), and check_text checks a draft exactly as your answer will be checked. Check your draft before you answer and fix what it reports.`;
 
 export function writeRequest(plan: Plan, language: string): ModelRequest {
 	const pool = plan.pool.map((w) => (w.gloss ? `${w.word} (${w.gloss})` : w.word)).join('、');
@@ -29,8 +31,12 @@ export function writeRequest(plan: Plan, language: string): ModelRequest {
 		plan.topic ? `Topic: ${plan.topic}` : 'Topic: your choice.',
 		`Length: about ${plan.lengthChars} Chinese characters.`,
 		`New words: use about ${plan.minPool}–${plan.maxPool} of these, where they fit naturally: ${pool || '(none)'}.`,
-		plan.practise.length ? `The learner is practising these; use some if they fit: ${plan.practise.join('、')}.` : '',
-		`At least ${Math.round(plan.targetCoverage * 100)}% of the words must come from the learner's word list.`,
+		plan.practise.length
+			? plan.focus
+				? `This text is for practising words the learner knows but keeps forgetting. Use as many of these as fit naturally, each more than once if you can: ${plan.practise.join('、')}.`
+				: `The learner is practising these (they keep forgetting the first ones); use some if they fit: ${plan.practise.join('、')}.`
+			: '',
+		`Aim for ${Math.round(plan.targetCoverage * 100)}% of the words from the learner's word list; ${Math.round(plan.minCoverage * 100)}% is the minimum.`,
 		`Translations: ${languageName(language)}.`,
 		'',
 		`The learner's word list (${plan.allowed.length} words):`,
@@ -49,6 +55,8 @@ export interface Problems {
 	/** Unknown words outside the pool, with the sections they appear in (1-based). */
 	unknown: { word: string; sections: number[] }[];
 	poolUsed: number;
+	/** The new words counted as used. */
+	poolWords?: string[];
 	minPool: number;
 	maxPool: number;
 	coveragePercent: number;
@@ -67,7 +75,9 @@ export function repairRequest(original: ModelRequest, previous: GeneratedText, p
 			`- Coverage is ${p.coveragePercent}%, it must be at least ${p.minCoveragePercent}%. These words are not in the learner's list and are not new words you were given. Rewrite the sections they are in without them:\n` +
 				p.unknown.map((u) => `  ${u.word} (section ${u.sections.join(', ')})`).join('\n')
 		);
-	if (p.poolUsed < p.minPool) issues.push(`- Only ${p.poolUsed} of the new words are used; use at least ${p.minPool}.`);
+	if (p.poolUsed < p.minPool) issues.push(
+			`- Only ${p.poolUsed} of the new words are used${p.poolWords?.length ? ` (counted: ${p.poolWords.join('、')})` : ''}; use at least ${p.minPool}. A new word counts only where it stands as a word of its own, not inside a longer word.`
+		);
 	if (p.poolUsed > p.maxPool) issues.push(`- ${p.poolUsed} of the new words are used; use at most ${p.maxPool}.`);
 	if (p.lengthChars < p.wantedChars * 0.6 || p.lengthChars > p.wantedChars * 1.5)
 		issues.push(`- The text is ${p.lengthChars} characters; aim for about ${p.wantedChars}.`);
