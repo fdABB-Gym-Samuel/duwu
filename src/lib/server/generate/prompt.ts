@@ -10,6 +10,10 @@ export const WRITER_SYSTEM = `You write short Chinese texts for one learner of M
 
 Write the way a Chinese writer naturally would for this kind of text: natural, idiomatic, simplified characters. Do not write textbook drills, and do not force grammar patterns in; let the story decide the language.
 
+Make it worth reading. Give it a concrete situation and specific details: what people see, say, eat and do, and where they are. Let someone want something, and let something change or surprise by the end. Follow the genre: a mystery plants clues and pays them off; a news report puts who, what, when and where first, then quotes and background; a story uses dialogue and scenes rather than summary.
+
+Write the full length asked for. Short texts are the most common mistake. The learner chose that length to get that much reading, and a small vocabulary is no reason to write less: add a scene, a line of dialogue or a detail instead of cutting.
+
 Vocabulary is the hard rule. The learner knows the words in their word list. Use those words, plus a few of the new words you are given, and nothing else, except names. If a sentence needs a word they don't know, say it differently with words they do know. Of the new words, use the ones that fit the story naturally and skip any that would sound forced.
 
 Names (people, places, shops, pets) may be invented freely. Mark every occurrence of a name like this: 【小林】. Use plain names made of common characters.
@@ -29,7 +33,7 @@ export function writeRequest(plan: Plan, language: string): ModelRequest {
 	const lines = [
 		`Genre: ${plan.genre}.`,
 		plan.topic ? `Topic: ${plan.topic}` : 'Topic: your choice.',
-		`Length: about ${plan.lengthChars} Chinese characters.`,
+		`Length: about ${plan.lengthChars} Chinese characters, at least ${Math.round(plan.lengthChars * 0.85)} (punctuation counts, the 【】 around names do not).`,
 		`New words: use about ${plan.minPool}–${plan.maxPool} of these, where they fit naturally: ${pool || '(none)'}.`,
 		plan.practise.length
 			? plan.focus

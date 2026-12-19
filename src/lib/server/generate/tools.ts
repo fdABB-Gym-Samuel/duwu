@@ -13,6 +13,13 @@ import { GenerationError, type Context } from './service';
 
 const HAN = /^\p{Script=Han}+$/u;
 
+/** Tells the model which way to move the length, if at all. */
+function lengthNote(n: number, wanted: number): string {
+	if (n < wanted * 0.85) return `too short: add about ${wanted - n} characters (a scene, dialogue or detail)`;
+	if (n > wanted * 1.3) return `too long: cut about ${n - wanted} characters`;
+	return 'ok';
+}
+
 function entry(ctx: Context, word: string) {
 	const e = ctx.dict.lookup(word)[0];
 	return e ? { pinyin: numberedToMarks(e.pinyin), meaning: e.senses.slice(0, 3).join('; ') } : {};
@@ -65,6 +72,7 @@ export function runTool(ctx: Context, userId: string, generationId: string, name
 				// Every character counts towards length, punctuation and line breaks included.
 				length_chars: [...seg.plain].length,
 				wanted_length_chars: plan.lengthChars,
+				length_note: lengthNote([...seg.plain].length, plan.lengthChars),
 				name_errors: seg.errors,
 				passes_word_checks: ok && seg.errors.length === 0
 			};
