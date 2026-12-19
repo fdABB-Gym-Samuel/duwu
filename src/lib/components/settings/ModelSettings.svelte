@@ -155,12 +155,15 @@
 		padding: 16px 18px;
 		display: grid;
 		gap: 8px;
+		min-width: 0;
 	}
 	article header {
 		display: flex;
+		flex-wrap: wrap;
 		justify-content: space-between;
-		gap: 10px;
+		gap: 2px 10px;
 		align-items: baseline;
+		min-width: 0;
 	}
 	article h3 {
 		font-size: 19px;
@@ -172,6 +175,7 @@
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
+		max-width: 100%;
 	}
 	.muted {
 		font-size: 14px;
@@ -179,6 +183,7 @@
 	}
 	.roles {
 		display: flex;
+		flex-wrap: wrap;
 		gap: 6px;
 		align-items: center;
 	}
@@ -186,6 +191,8 @@
 		display: inline-flex;
 		align-items: center;
 		gap: 4px;
+		flex: none;
+		white-space: nowrap;
 		font-size: 12px;
 		padding: 2px 8px;
 		border: 1px solid var(--red);
