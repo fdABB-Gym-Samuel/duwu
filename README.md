@@ -36,7 +36,7 @@ AnkiWeb's terms allow only the official Anki apps, so duwu doesn't recommend poi
 
 ```nix
 {
-  inputs.duwu.url = "github:…/duwu";
+  inputs.duwu.url = "github:fdABB-Gym-Samuel/duwu";
 
   outputs = { nixpkgs, duwu, ... }: {
     nixosConfigurations.host = nixpkgs.lib.nixosSystem {
