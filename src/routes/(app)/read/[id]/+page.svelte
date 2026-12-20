@@ -105,10 +105,10 @@
 		translations++;
 	}
 
-	async function mark(word: string, m: 'known' | 'not_interested' | null) {
+	async function mark(word: string, m: 'known' | 'not_interested' | 'unknown' | null) {
 		try {
 			await api.post('/api/words/mark', { word, mark: m });
-			marks[word] = m === 'known' ? 'known' : m === null ? 'unknown' : (text.tokens.find((t) => t.text === word)?.level ?? 'unknown');
+			marks[word] = m === 'known' ? 'known' : m === null || m === 'unknown' ? 'unknown' : (text.tokens.find((t) => t.text === word)?.level ?? 'unknown');
 			if (m) selected = null;
 		} catch (e) {
 			alert(message(e));

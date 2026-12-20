@@ -1,7 +1,7 @@
 import { json } from '@sveltejs/kit';
 import { getApp } from '../../../../lib/server/app';
 import { ApiError, body, handle, requireUser } from '../../../../lib/server/api';
-import { markKnown, recordEvent, setMark, wordLevels, type Mark } from '../../../../lib/server/learner/knowledge';
+import { markKnown, readCounts, readToLearn, recordEvent, setMark, wordLevels, type Mark } from '../../../../lib/server/learner/knowledge';
 import { listWords } from '../../../../lib/server/lists';
 import { Knowledge } from '../../../../lib/server/text/coverage';
 import { numberedToMarks } from '../../../../lib/server/text/pinyin';
@@ -63,7 +63,9 @@ export const POST = ({ params, request, locals }) =>
 					level: k.readingLevel(word),
 					// Known only because every part is (not a card or a mark of its own).
 					fromParts: k.level(word) === 'unknown' && k.readingLevel(word) !== 'unknown',
-					hsk: app.hsk.get(word) ?? null
+					hsk: app.hsk.get(word) ?? null,
+					// Met while reading in duwu, and how many clean reads make it known.
+					read: { ...(readCounts(app.db, user.id, word).get(word) ?? { texts: 0, clean: 0 }), need: readToLearn(app.db, user.id) }
 				});
 			}
 			case 'event': {

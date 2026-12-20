@@ -35,7 +35,7 @@
 		language: string;
 		ankiUrl: string | null;
 		onclose: () => void;
-		onmark: (word: string, mark: 'known' | 'not_interested' | null) => void;
+		onmark: (word: string, mark: 'known' | 'not_interested' | 'unknown' | null) => void;
 	} = $props();
 
 	interface Entry {
@@ -50,6 +50,7 @@
 	let characters = $state<{ char: string; pinyinMarks: string; senses: string[] }[]>([]);
 	let parts = $state<{ word: string; pinyinMarks: string; senses: string[]; level: string }[]>([]);
 	let fromParts = $state(false);
+	let read = $state<{ texts: number; clean: number; need: number }>({ texts: 0, clean: 0, need: 0 });
 	let loading = $state(true);
 	let card = $state<'none' | 'adding' | 'added'>('none');
 	let error = $state('');
@@ -60,7 +61,7 @@
 		card = 'none';
 		error = '';
 		const isName = name;
-		api.post<{ entries?: Entry[]; level?: string; hsk?: number | null; characters?: typeof characters; parts?: typeof parts; fromParts?: boolean }>(
+		api.post<{ entries?: Entry[]; level?: string; hsk?: number | null; characters?: typeof characters; parts?: typeof parts; fromParts?: boolean; read?: typeof read }>(
 			'/api/words/lookup',
 			isName ? { word: w, name: true } : { word: w, textId }
 		)
@@ -72,6 +73,7 @@
 				characters = r.characters ?? [];
 				parts = r.parts ?? [];
 				fromParts = r.fromParts ?? false;
+				read = r.read ?? { texts: 0, clean: 0, need: 0 };
 			})
 			.catch((e) => (error = message(e)))
 			.finally(() => (loading = false));
@@ -96,6 +98,15 @@
 		}
 	}
 
+	const readNote = $derived.by(() => {
+		const { texts, clean, need } = read;
+		if (!need || !texts) return '';
+		const met = `Met in ${texts} text${texts === 1 ? '' : 's'} you read${clean < texts ? `, ${clean} without looking it up` : ''}.`;
+		if (clean >= need) return `${met} Learnt by reading.`;
+		const more = need - clean;
+		return `${met} ${more} more without looking it up and it counts as known.`;
+	});
+
 	const LEVEL: Record<string, string> = { unknown: '生 new to you', learning: 'learning', seen: 'seen in Anki', known: 'known', solid: 'known well' };
 </script>
 
@@ -117,6 +128,7 @@
 		{/if}
 	{:else}
 	<p class="tags"><span>{#if hsk}HSK {hsk === 7 ? '7–9' : hsk} · {/if}{fromParts ? 'known from its parts' : (LEVEL[level] ?? level)}</span></p>
+	{#if readNote && !name}<p class="readnote">{readNote}</p>{/if}
 	{#if loading}
 		<p class="muted">…</p>
 	{:else if senses.length}
@@ -147,13 +159,13 @@
 	{/key}
 
 	{#if !name}
-	<div class="acts">
-		{#if ankiUrl}
+	{#if ankiUrl}
+		<div class="acts">
 			<button class="btn" onclick={makeCard} disabled={card !== 'none'}>
 				{#if card === 'added'}<Check size={16} /> Card added to “duwu”{:else}<Plus size={16} /> Make an Anki card{/if}
 			</button>
-		{/if}
-	</div>
+		</div>
+	{/if}
 	<p class="marks">
 		{#if fromParts}
 			<span class="muted">It counts as known because you know each part.</span>
@@ -161,7 +173,7 @@
 			<button class="link" onclick={() => onmark(word, 'known')}>I know this</button> ·
 			<button class="link" onclick={() => onmark(word, 'not_interested')}>Don’t teach me this</button>
 		{:else}
-			<button class="link" onclick={() => onmark(word, null)}>I don’t know this after all</button>
+			<button class="link" onclick={() => onmark(word, 'unknown')}>I don’t know this after all</button>
 		{/if}
 	</p>
 	{/if}
@@ -267,6 +279,11 @@
 	.acts .btn {
 		justify-content: flex-start;
 		font-size: 14px;
+	}
+	.readnote {
+		font-size: 12.5px;
+		color: var(--muted);
+		margin-bottom: 4px;
 	}
 	.marks {
 		margin-top: 12px;

@@ -27,7 +27,8 @@ Working name; easy to change.
 ## Non-goals (for now)
 
 - Languages other than Mandarin (keep the code language-agnostic where cheap).
-- Changing Anki's scheduling. Reading is evidence inside duwu, not a review.
+- Changing Anki's scheduling. Reading is evidence inside duwu (it can make a
+  word known there), never a review in Anki.
 - Per-user content settings that change what others see. The library is one
   library; filters are the reader's own choice at the time of reading.
 
@@ -99,8 +100,8 @@ Per user and word, a **knowledge level**:
 | Level | From Anki | Adjusted by reading |
 |---|---|---|
 | solid | review, long interval, few lapses | lookups pull it down |
-| known | review | |
-| learning | learning or relearning, short interval | |
+| known | review | read in 10 texts without looking it up |
+| learning | learning or relearning, short interval | met while reading in duwu |
 | seen | studied, then suspended; or met in an earlier chapter | |
 | unknown | not in any deck, or in a deck but never studied (a deck kept for later) | |
 
@@ -108,6 +109,12 @@ Per user and word, a **knowledge level**:
 - **Characters too.** A word made of characters the user knows well counts as
   easier than one with new characters (used when choosing new words and when
   scoring difficulty).
+- **Learning by reading.** Duwu keeps its own count next to Anki, so a word
+  isn't stuck as "new" when Anki and the learn-next list disagree. A word met
+  in a text (in the sections the reader got to, or tapped) becomes learning;
+  read in N texts without looking it up or asking about it, it becomes known
+  (N is a reading setting, 10 by default, 0 turns it off). It only ever
+  raises a level; "I don't know this" wins until the word is read again.
 - **Reading evidence.** Lookups, re-reads, skipped explanations and reading
   speed are logged per word and per text. A "known" word looked up repeatedly
   is treated as weaker than Anki says.

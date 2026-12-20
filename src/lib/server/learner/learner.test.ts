@@ -9,7 +9,8 @@ import { cardLevel, stateFromAnki, wordFromField, type CardRow } from '../../ank
 import { rowFromCard, snapshot, type CardInfo } from '../../anki/ankiconnect';
 import { openDb } from '../db';
 import { inspectPackage, readPackage, PackageError } from './apkg';
-import { markKnown, recordEvent, saveSnapshot, setMark, wordLevels } from './knowledge';
+import { markKnown, readCounts, recordEvent, saveSnapshot, setMark, wordLevels } from './knowledge';
+import { saveText } from '../texts/store';
 
 const card = (word: string, state: CardRow['state'], interval = 0, lapses = 0): CardRow => ({ word, state, interval, lapses });
 
@@ -136,6 +137,64 @@ describe('knowledge', () => {
 		saveSnapshot(db, 'u', 'desk', [card('辣椒', 'review', 3)], 170);
 		w = wordLevels(db, 'u', 170);
 		expect(w.levels.get('辣椒')).toBe('known');
+	});
+
+	/** A two-section text: 雨伞 in the first section, 地铁 in the second. Returns its id. */
+	const text = (db: DatabaseSync) =>
+		saveText(
+			db,
+			{
+				title: 't',
+				plain: '我有雨伞。我坐地铁。',
+				sections: [{ start: 0, end: 5 }, { start: 5, end: 10 }],
+				translations: ['a', 'b'],
+				language: 'en',
+				model: 'm',
+				tokens: [
+					{ text: '雨伞', start: 2, end: 4, kind: 'word' },
+					{ text: '地铁', start: 7, end: 9, kind: 'word' }
+				] as never
+			},
+			[
+				{ word: '雨伞', pinyin: null, gloss: null, hsk: null, count: 1 },
+				{ word: '地铁', pinyin: null, gloss: null, hsk: null, count: 1 }
+			],
+			0
+		);
+	const reading = (db: DatabaseSync, id: string, at: number, position: number, finished = false) =>
+		db.prepare('INSERT INTO readings (user_id, text_id, started_at, finished_at, position) VALUES (?, ?, ?, ?, ?)').run('u', id, at, finished ? at : null, position);
+
+	test('reading: met makes a word learning, as far as you got; enough clean reads make it known', () => {
+		const db = setup();
+		db.prepare('UPDATE users SET settings_json = ? WHERE id = ?').run(JSON.stringify({ readToLearn: 3 }), 'u');
+		// Stopped in the first section: 地铁 not reached yet.
+		const first = text(db);
+		reading(db, first, 10, 0);
+		let w = wordLevels(db, 'u', 10).levels;
+		expect(w.get('雨伞')).toBe('learning');
+		expect(w.has('地铁')).toBe(false);
+		// Looked up in a text: met there, but it doesn't count towards known.
+		recordEvent(db, 'u', '地铁', 'lookup', first, 11);
+		expect(readCounts(db, 'u', '地铁').get('地铁')).toEqual({ texts: 1, clean: 0, lastAt: 10 });
+		for (const at of [20, 30]) reading(db, text(db), at, 0, true);
+		w = wordLevels(db, 'u', 30).levels;
+		expect(w.get('雨伞')).toBe('known');
+		expect(w.get('地铁')).toBe('learning');
+		// Anki knowing it better still wins.
+		saveSnapshot(db, 'u', 'desk', [card('地铁', 'review', 40)], 40);
+		expect(wordLevels(db, 'u', 40).levels.get('地铁')).toBe('solid');
+	});
+
+	test('reading: "I don\'t know this" wins until you read it again, and 0 turns it off', () => {
+		const db = setup();
+		reading(db, text(db), 10, 5, true);
+		expect(wordLevels(db, 'u', 10).levels.get('雨伞')).toBe('learning');
+		setMark(db, 'u', '雨伞', 'unknown', 20);
+		expect(wordLevels(db, 'u', 20).levels.has('雨伞')).toBe(false);
+		reading(db, text(db), 30, 5, true);
+		expect(wordLevels(db, 'u', 30).levels.get('雨伞')).toBe('learning');
+		db.prepare('UPDATE users SET settings_json = ? WHERE id = ?').run(JSON.stringify({ readToLearn: 0 }), 'u');
+		expect(wordLevels(db, 'u', 30).levels.has('地铁')).toBe(false);
 	});
 
 	test('a word looked up three times in a month drops a step', () => {

@@ -13,6 +13,50 @@ export const LOOKUP_WINDOW_MS = 30 * 24 * 3600 * 1000;
 /** ...at least this many times demote it one step. */
 export const LOOKUPS_TO_DEMOTE = 3;
 
+/** Texts to read a word in, without looking it up, before reading alone makes it known (0 turns this off). */
+export const DEFAULT_READ_TO_LEARN = 10;
+export const MAX_READ_TO_LEARN = 50;
+
+/** The reader's setting, or the default. */
+export function readToLearn(db: DatabaseSync, userId: string): number {
+	const u = db.prepare('SELECT settings_json FROM users WHERE id = ?').get(userId) as { settings_json: string } | undefined;
+	const v = u ? (JSON.parse(u.settings_json) as Record<string, unknown>).readToLearn : undefined;
+	return typeof v === 'number' && v >= 0 && v <= MAX_READ_TO_LEARN ? Math.floor(v) : DEFAULT_READ_TO_LEARN;
+}
+
+export interface ReadCount {
+	/** Texts the word came up in, as far as the reader got (or tapped it). */
+	texts: number;
+	/** Of those, the texts where they didn't look it up or ask about it. */
+	clean: number;
+	/** When they last started one of those texts. */
+	lastAt: number;
+}
+
+/**
+ * How often a reader has met each word while reading in duwu: each text
+ * counts once, and only up to where they got (the sections they scrolled
+ * to), or anywhere they tapped the word. A word they look up in a text
+ * still counts as met there, but not towards knowing it.
+ */
+export function readCounts(db: DatabaseSync, userId: string, word?: string): Map<string, ReadCount> {
+	const rows = db
+		.prepare(
+			`SELECT word, COUNT(*) AS texts, SUM(1 - looked) AS clean, MAX(at) AS last_at FROM (
+			   SELECT v.word AS word, COALESCE(r.finished_at, r.started_at) AS at,
+			     EXISTS (SELECT 1 FROM word_events e WHERE e.user_id = r.user_id AND e.text_id = r.text_id AND e.word = v.word
+			             AND e.kind IN ('lookup', 'explain')) AS looked,
+			     r.finished_at IS NOT NULL OR EXISTS (
+			       SELECT 1 FROM text_tokens t JOIN text_sections s ON s.text_id = t.text_id AND t.start >= s.start AND t.start < s.end
+			       WHERE t.text_id = r.text_id AND t.word = v.word AND s.start <= r.position) AS reached
+			   FROM readings r JOIN text_vocab v ON v.text_id = r.text_id
+			   WHERE r.user_id = ?${word === undefined ? '' : ' AND v.word = ?'}
+			 ) WHERE reached OR looked GROUP BY word`
+		)
+		.all(...(word === undefined ? [userId] : [userId, word])) as { word: string; texts: number; clean: number; last_at: number }[];
+	return new Map(rows.map((r) => [r.word, { texts: Number(r.texts), clean: Number(r.clean), lastAt: Number(r.last_at) }]));
+}
+
 /** Replaces one source's snapshot with these cards (one row per word, its best card). */
 export function saveSnapshot(db: DatabaseSync, userId: string, sourceId: string, cards: CardRow[], now = Date.now()): number {
 	const best = new Map<string, { level: SnapshotLevel; reading?: string; interval: number; lapses: number; fails: number }>();
@@ -115,7 +159,9 @@ export function wordLevels(db: DatabaseSync, userId: string, now = Date.now()): 
 		mark: Mark;
 		updated_at: number;
 	}[];
+	const unknownAt = new Map<string, number>();
 	for (const m of marks) {
+		if (m.mark === 'unknown') unknownAt.set(m.word, Number(m.updated_at));
 		if (m.mark === 'not_interested') {
 			notInterested.add(m.word);
 			continue;
@@ -125,6 +171,19 @@ export function wordLevels(db: DatabaseSync, userId: string, now = Date.now()): 
 		if (m.mark === 'unknown') levels.delete(m.word);
 		else if (!snap || levelRank(snap.level) < levelRank('known')) levels.set(m.word, 'known');
 	}
+
+	// Reading in duwu: meeting a word makes it learning, and reading it in
+	// enough texts without looking it up makes it known, even if Anki (or
+	// the list it came from) hasn't got there. "I don't know this" wins
+	// until they read it again.
+	const need = readToLearn(db, userId);
+	if (need > 0)
+		for (const [w, c] of readCounts(db, userId)) {
+			if ((unknownAt.get(w) ?? -1) >= c.lastAt) continue;
+			const l: SnapshotLevel = c.clean >= need ? 'known' : 'learning';
+			const cur = levels.get(w);
+			if (!cur || cur === 'unknown' || levelRank(cur) < levelRank(l)) levels.set(w, l);
+		}
 
 	const lookups = db
 		.prepare(

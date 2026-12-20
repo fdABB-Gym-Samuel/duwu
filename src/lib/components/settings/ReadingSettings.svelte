@@ -27,6 +27,8 @@
 	let zhFont = $state<ZhFont>((settings.zhFont as ZhFont) in ZH_FONTS ? (settings.zhFont as ZhFont) : 'serif');
 	// svelte-ignore state_referenced_locally
 	let readSize = $state<ReadSize>((settings.readSize as ReadSize) in READ_SIZES ? (settings.readSize as ReadSize) : 'medium');
+	// svelte-ignore state_referenced_locally
+	let readToLearn = $state(typeof settings.readToLearn === 'number' ? settings.readToLearn : 10);
 	let error = $state('');
 	let saved = $state(false);
 
@@ -71,6 +73,29 @@
 		<div class="slider">
 			<input id="target" type="range" min="0.95" max="0.98" step="0.0025" bind:value={target} onchange={() => save({ settings: { targetCoverage: target } })} />
 			<p class="num"><b>{(target * 100).toFixed(1)}%</b> of words known: {feel}. It moves a little each time you rate a text.</p>
+		</div>
+	</div>
+
+	<div class="row">
+		<label for="read-to-learn"><b>Learn by reading</b></label>
+		<div class="slider">
+			<input
+				id="read-to-learn"
+				class="field num-in"
+				type="number"
+				min="0"
+				max="50"
+				bind:value={readToLearn}
+				onchange={() => save({ settings: { readToLearn: Math.max(0, Math.min(50, Math.round(readToLearn || 0))) } })}
+			/>
+			<p>
+				{#if readToLearn > 0}
+					A word you meet while reading counts as learning. Read it in <b>{readToLearn}</b> text{readToLearn === 1 ? '' : 's'} without looking it up and
+					it counts as known, whatever Anki says. 0 turns this off.
+				{:else}
+					Off: only Anki and your own marks say which words you know.
+				{/if}
+			</p>
 		</div>
 	</div>
 
@@ -143,6 +168,9 @@
 	}
 	.row b {
 		font-family: var(--serif);
+	}
+	.num-in {
+		width: 90px;
 	}
 	select.field {
 		max-width: 240px;

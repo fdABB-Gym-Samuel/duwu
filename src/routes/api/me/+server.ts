@@ -3,6 +3,7 @@ import { READ_SIZES, ZH_FONTS } from '../../../lib/fonts';
 import { getApp } from '../../../lib/server/app';
 import { ApiError, body, handle, requireUser } from '../../../lib/server/api';
 import { FLAGS } from '../../../lib/generate/genres';
+import { MAX_READ_TO_LEARN } from '../../../lib/server/learner/knowledge';
 import { MAX_COVERAGE, MIN_COVERAGE } from '../../../lib/server/plan/plan';
 
 const LANGUAGES = ['en', 'sv', 'de', 'fr', 'es'];
@@ -34,6 +35,11 @@ export const PATCH = ({ request, locals }) =>
 			if ('readSize' in b.settings) {
 				if (!(String(b.settings.readSize) in READ_SIZES)) throw new ApiError('Unknown text size');
 				s.readSize = String(b.settings.readSize);
+			}
+			if ('readToLearn' in b.settings) {
+				const n = Number(b.settings.readToLearn);
+				if (!Number.isInteger(n) || n < 0 || n > MAX_READ_TO_LEARN) throw new ApiError(`Choose 0–${MAX_READ_TO_LEARN} texts`);
+				s.readToLearn = n;
 			}
 			if ('showUnreviewed' in b.settings) s.showUnreviewed = b.settings.showUnreviewed !== false;
 			if ('targetCoverage' in b.settings) {
