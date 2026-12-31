@@ -40,7 +40,8 @@ with Nix and run as a systemd service behind nginx.
 **Accounts** use an auth library inside the app (Auth.js or better-auth, to be
 picked when building), not a separate identity service such as Ory Kratos,
 which would be more moving parts than a small self-hosted app needs. Login with
-passkeys plus a printed recovery code; email magic links later if wanted
+passkeys or email and password (scrypt, no mail sent, the address unverified),
+plus a printed recovery code; email magic links later if wanted
 (needs SMTP).
 
 ## Reaching the learner's words

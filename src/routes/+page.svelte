@@ -13,6 +13,8 @@
 	// svelte-ignore state_referenced_locally
 	let invite = $state(data.invite);
 	let code = $state('');
+	let email = $state('');
+	let password = $state('');
 	let busy = $state(false);
 	let error = $state('');
 	let codes = $state<string[]>([]);
@@ -31,6 +33,9 @@
 		}
 	}
 
+	const supported = typeof window === 'undefined' || browserSupportsWebAuthn();
+	let method = $state<'passkey' | 'password'>(supported ? 'passkey' : 'password');
+
 	const signIn = () =>
 		run(async () => {
 			const { challengeId, options } = await api.post<{ challengeId: string; options: never }>('/api/auth/login-options');
@@ -39,9 +44,23 @@
 			await goto('/library', { invalidateAll: true });
 		});
 
+	const signInWithPassword = (e: SubmitEvent) => {
+		e.preventDefault();
+		return run(async () => {
+			await api.post('/api/auth/password-login', { email, password });
+			await goto('/library', { invalidateAll: true });
+		});
+	};
+
 	const create = (e: SubmitEvent) => {
 		e.preventDefault();
 		return run(async () => {
+			if (method === 'password') {
+				codes = (await api.post<{ recoveryCodes: string[] }>('/api/auth/password-register', { name, email, password, invite })).recoveryCodes;
+				password = '';
+				mode = 'codes';
+				return;
+			}
 			const { challengeId, options } = await api.post<{ challengeId: string; options: never }>('/api/auth/register-options', { name, invite });
 			const response = await startRegistration({ optionsJSON: options });
 			const r = await api.post<{ recoveryCodes: string[] }>('/api/auth/register', { challengeId, response });
@@ -58,7 +77,6 @@
 		});
 	};
 
-	const supported = typeof window === 'undefined' || browserSupportsWebAuthn();
 </script>
 
 <div class="desk">
@@ -68,35 +86,62 @@
 
 		{#if mode === 'signin'}
 			<p class="lede">Chinese texts written for the words you know, with a few new ones each time.</p>
-			<button class="btn primary big" onclick={signIn} disabled={busy || !supported}>
-				<KeyRound size={18} strokeWidth={1.75} /> Sign in with a passkey
-			</button>
+			{#if supported}
+				<button class="btn primary big" onclick={signIn} disabled={busy}>
+					<KeyRound size={18} strokeWidth={1.75} /> Sign in with a passkey
+				</button>
+				<p class="or">or</p>
+			{/if}
+			<form onsubmit={signInWithPassword}>
+				<label class="label" for="email">Email</label>
+				<input id="email" class="field" type="email" bind:value={email} autocomplete="username" required />
+				<label class="label" for="password">Password</label>
+				<input id="password" class="field" type="password" bind:value={password} autocomplete="current-password" required />
+				<button class="btn big" class:primary={!supported} disabled={busy}>Sign in with email</button>
+			</form>
 			<p class="links">
 				New here? <button class="link" onclick={() => (mode = 'create')}>Create an account</button>
-				· Lost your device? <button class="link" onclick={() => (mode = 'recover')}>Use a recovery code</button>
+				· Locked out? <button class="link" onclick={() => (mode = 'recover')}>Use a recovery code</button>
 			</p>
 		{:else if mode === 'create'}
 			<form onsubmit={create}>
-				<p class="lede">Your account is a passkey on this device: no password, no email.</p>
+				<p class="lede">
+					{method === 'passkey' ? 'Your account is a passkey on this device: no password, no email.' : 'Sign in with your email and a password. We never send you mail.'}
+				</p>
 				<label class="label" for="name">What should we call you?</label>
 				<input id="name" class="field" bind:value={name} maxlength="40" autocomplete="nickname" required />
 				{#if data.needsInvite}
 					<label class="label" for="invite">Invite code</label>
 					<input id="invite" class="field" bind:value={invite} autocomplete="off" required />
 				{/if}
-				<button class="btn primary big" disabled={busy || !supported}>Create my passkey</button>
+				{#if supported}
+					<div class="method" role="radiogroup" aria-label="How you’ll sign in">
+						<label><input type="radio" bind:group={method} value="passkey" /> Passkey</label>
+						<label><input type="radio" bind:group={method} value="password" /> Email and password</label>
+					</div>
+				{/if}
+				{#if method === 'password'}
+					<label class="label" for="new-email">Email</label>
+					<input id="new-email" class="field" type="email" bind:value={email} autocomplete="username" required />
+					<label class="label" for="new-password">Password</label>
+					<input id="new-password" class="field" type="password" bind:value={password} minlength="8" autocomplete="new-password" required />
+					<p class="hint">At least 8 characters. Forgot it later? A recovery code lets you set a new one.</p>
+					<button class="btn primary big" disabled={busy}>Create my account</button>
+				{:else}
+					<button class="btn primary big" disabled={busy}>Create my passkey</button>
+				{/if}
 				<p class="links"><button type="button" class="link" onclick={() => (mode = 'signin')}>I already have an account</button></p>
 			</form>
 		{:else if mode === 'recover'}
 			<form onsubmit={recover}>
-				<p class="lede">Enter one of the recovery codes you saved. It signs you in once, so you can add a passkey on this device.</p>
+				<p class="lede">Enter one of the recovery codes you saved. It signs you in once, so you can add a passkey or set a new password.</p>
 				<label class="label" for="code">Recovery code</label>
 				<input id="code" class="field num" bind:value={code} placeholder="xxxx-xxxx-xxxx-xxxx" autocomplete="one-time-code" required />
 				<button class="btn primary big" disabled={busy}>Sign in with the code</button>
 				<p class="links"><button type="button" class="link" onclick={() => (mode = 'signin')}>Back</button></p>
 			</form>
 		{:else}
-			<p class="lede">Your account is ready. Save these recovery codes somewhere safe: each signs you in once if you lose this device. They won’t be shown again.</p>
+			<p class="lede">Your account is ready. Save these recovery codes somewhere safe: each signs you in once if you lose your passkey or forget your password. They won’t be shown again.</p>
 			<ol class="codes num">
 				{#each codes as c (c)}<li>{c}</li>{/each}
 			</ol>
@@ -106,7 +151,7 @@
 			</div>
 		{/if}
 
-		{#if !supported}<p class="error">This browser doesn’t support passkeys.</p>{/if}
+		{#if !supported && mode !== 'codes'}<p class="note">This browser doesn’t support passkeys; use your email and password.</p>{/if}
 		{#if error}<p class="error" role="alert">{error}</p>{/if}
 	</section>
 	{#if mode === 'signin' && data.needsInvite}<p class="note">Invite-only for now.</p>{/if}
@@ -165,6 +210,32 @@
 	}
 	form .btn {
 		margin-top: 10px;
+	}
+	.or {
+		font-size: 13px;
+		color: var(--faint);
+		margin: -6px 0 -10px;
+	}
+	.hint {
+		font-size: 13px;
+		color: var(--muted);
+		line-height: 1.5;
+	}
+	.method {
+		display: flex;
+		gap: 18px;
+		flex-wrap: wrap;
+		margin-top: 6px;
+		font-size: 15px;
+	}
+	.method label {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		cursor: pointer;
+	}
+	.method input {
+		accent-color: var(--red);
 	}
 	.big {
 		min-height: 46px;

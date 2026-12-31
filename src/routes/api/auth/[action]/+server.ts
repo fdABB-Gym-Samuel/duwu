@@ -7,6 +7,8 @@ import * as auth from '../../../../lib/server/auth';
  * POST /api/auth/:action
  *   register-options {name, invite?} · register {challengeId, response}
  *   login-options · login {challengeId, response} · recover {code} · logout
+ *   password-register {name, email, password, invite?} · password-login {email, password}
+ *   password {email, password} · remove-password      (signed in: set, change or drop)
  *   passkey-options · passkey {challengeId, response}   (signed in: add a passkey)
  *   recovery-codes                                      (signed in: new codes)
  *   invite                                              (admin: new invite code)
@@ -42,6 +44,30 @@ export const POST = ({ params, request, locals, cookies, url }) =>
 				setSessionCookie(cookies, r.session, secure);
 				return json({ user: r.user });
 			}
+			case 'password-register': {
+				const b = await body<{ name?: string; email?: string; password?: string; invite?: string }>(request);
+				const r = await auth.registerWithPassword(
+					db,
+					app.auth,
+					{ name: String(b.name ?? ''), email: String(b.email ?? ''), password: String(b.password ?? ''), invite: b.invite },
+					now
+				);
+				setSessionCookie(cookies, r.session, secure);
+				return json({ user: r.user, recoveryCodes: r.recoveryCodes });
+			}
+			case 'password-login': {
+				const b = await body<{ email?: string; password?: string }>(request);
+				const r = await auth.loginWithPassword(db, String(b.email ?? ''), String(b.password ?? ''), now);
+				setSessionCookie(cookies, r.session, secure);
+				return json({ user: r.user });
+			}
+			case 'password': {
+				const b = await body<{ email?: string; password?: string }>(request);
+				const user = await auth.setPassword(db, requireUser(locals), { email: String(b.email ?? ''), password: String(b.password ?? '') }, cookies.get(auth.SESSION_COOKIE));
+				return json({ user });
+			}
+			case 'remove-password':
+				return json({ user: auth.removePassword(db, requireUser(locals)) });
 			case 'logout':
 				auth.endSession(db, cookies.get(auth.SESSION_COOKIE));
 				cookies.delete(auth.SESSION_COOKIE, { path: '/' });

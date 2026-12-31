@@ -15,7 +15,7 @@
 	<ModelSettings origin={data.origin} />
 	<div id="reading"></div>
 	<ReadingSettings language={data.user.language} settings={data.user.settings} />
-	<AccountSettings name={data.user.name} passkeys={data.passkeys} codesLeft={data.codesLeft} />
+	<AccountSettings name={data.user.name} email={data.user.email} passkeys={data.passkeys} codesLeft={data.codesLeft} />
 	{#if data.admin}<AdminPanel admin={data.admin} origin={data.origin} />{/if}
 </div>
 

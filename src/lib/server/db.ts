@@ -12,7 +12,9 @@ CREATE TABLE IF NOT EXISTS users (
 	created_at INTEGER NOT NULL,
 	language TEXT NOT NULL DEFAULT 'en',
 	settings_json TEXT NOT NULL DEFAULT '{}',
-	is_admin INTEGER NOT NULL DEFAULT 0
+	is_admin INTEGER NOT NULL DEFAULT 0,
+	email TEXT,
+	password_hash TEXT
 );
 CREATE TABLE IF NOT EXISTS passkeys (
 	id TEXT PRIMARY KEY,
@@ -236,6 +238,11 @@ export function openDb(path: string): DatabaseSync {
 	}
 	for (const [col, type] of [['shared_at', 'INTEGER'], ['review_requested_at', 'INTEGER'], ['series_id', 'TEXT'], ['chapter', 'INTEGER']] as const)
 		if (!textCols.includes(col)) db.exec(`ALTER TABLE texts ADD COLUMN ${col} ${type}`);
+	const userCols = columns('users');
+	for (const col of ['email', 'password_hash'])
+		if (!userCols.includes(col)) db.exec(`ALTER TABLE users ADD COLUMN ${col} TEXT`);
+	// Stored lowercased; NULLs (passkey-only accounts) don't clash.
+	db.exec('CREATE UNIQUE INDEX IF NOT EXISTS users_email ON users(email)');
 	const genCols = columns('generations');
 	for (const [col, type] of [['series_id', 'TEXT'], ['chapter', 'INTEGER']] as const)
 		if (!genCols.includes(col)) db.exec(`ALTER TABLE generations ADD COLUMN ${col} ${type}`);

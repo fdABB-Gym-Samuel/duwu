@@ -92,6 +92,63 @@ describe('auth', () => {
 		expect(auth.recover(db, recoveryCodes[3].toUpperCase()).user.name).toBe('Sam');
 		expect(() => auth.recover(db, recoveryCodes[3])).toThrow(/not valid/);
 	});
+
+	test('email and password: sign up, sign in, wrong guesses lock the email for a while', async () => {
+		const db = openDb(':memory:');
+		const sam = await auth.registerWithPassword(db, CFG, { name: 'Sam', email: ' Sam@Example.com ', password: 'correct horse' }, 1000);
+		expect(sam.user).toMatchObject({ isAdmin: true, email: 'sam@example.com' });
+		expect(sam.recoveryCodes).toHaveLength(10);
+		expect((db.prepare('SELECT password_hash FROM users').get() as { password_hash: string }).password_hash).toMatch(/^scrypt\$/);
+		// The second account needs an invite, a fresh email, a real address and a long enough password.
+		await expect(auth.registerWithPassword(db, CFG, { name: 'Bo', email: 'bo@example.com', password: 'longenough' })).rejects.toThrow(/invite/);
+		const code = auth.createInvite(db);
+		await expect(auth.registerWithPassword(db, CFG, { name: 'Bo', email: 'SAM@example.com', password: 'longenough', invite: code })).rejects.toThrow(/already/);
+		await expect(auth.registerWithPassword(db, CFG, { name: 'Bo', email: 'bo', password: 'longenough', invite: code })).rejects.toThrow(/email address/);
+		await expect(auth.registerWithPassword(db, CFG, { name: 'Bo', email: 'bo@example.com', password: 'short', invite: code })).rejects.toThrow(/at least 8/);
+		// The invite survives the failed attempts.
+		expect((await auth.registerWithPassword(db, CFG, { name: 'Bo', email: 'bo@example.com', password: 'longenough', invite: code })).user.isAdmin).toBe(false);
+
+		expect((await auth.loginWithPassword(db, 'SAM@example.com', 'correct horse', 2000)).user.name).toBe('Sam');
+		await expect(auth.loginWithPassword(db, 'nobody@example.com', 'correct horse', 2000)).rejects.toThrow(/Wrong email or password/);
+		for (let i = 0; i < 5; i++) await expect(auth.loginWithPassword(db, 'sam@example.com', 'wrong', 3000)).rejects.toThrow(/Wrong/);
+		await expect(auth.loginWithPassword(db, 'sam@example.com', 'correct horse', 3000)).rejects.toThrow(/Too many/);
+		expect((await auth.loginWithPassword(db, 'sam@example.com', 'correct horse', 3000 + 15 * 60_000)).user.name).toBe('Sam');
+	});
+
+	test('a recovery code lets you set a new password, which signs out other sessions', async () => {
+		const db = openDb(':memory:');
+		const { recoveryCodes, session: old } = await auth.registerWithPassword(db, CFG, { name: 'Sam', email: 'sam@example.com', password: 'forgotten one' }, 1000);
+		const { user, session } = auth.recover(db, recoveryCodes[0], 2000);
+		await auth.setPassword(db, user, { email: 'sam@example.com', password: 'remembered one' }, session);
+		expect(auth.sessionUser(db, session, 2000)?.name).toBe('Sam');
+		expect(auth.sessionUser(db, old, 2000)).toBeNull();
+		await expect(auth.loginWithPassword(db, 'sam@example.com', 'forgotten one', 2000)).rejects.toThrow(/Wrong/);
+		expect((await auth.loginWithPassword(db, 'sam@example.com', 'remembered one', 2000)).user.name).toBe('Sam');
+		// Without a passkey, the password is the only way in, so it stays.
+		expect(() => auth.removePassword(db, user)).toThrow(/passkey first/);
+	});
+
+	test('a passkey account can add a password, and drop it again', async () => {
+		const db = openDb(':memory:');
+		const { user, session } = await signUp(db, 'Sam');
+		expect(user.email).toBeNull();
+		await expect(auth.loginWithPassword(db, 'sam@example.com', 'a password', 2000)).rejects.toThrow(/Wrong/);
+		expect((await auth.setPassword(db, user, { email: 'sam@example.com', password: 'a password' }, session)).email).toBe('sam@example.com');
+		expect((await auth.loginWithPassword(db, 'sam@example.com', 'a password', 2000)).user.id).toBe(user.id);
+		expect(auth.removePassword(db, user).email).toBeNull();
+		await expect(auth.loginWithPassword(db, 'sam@example.com', 'a password', 2000)).rejects.toThrow(/Wrong/);
+	});
+
+	test('older databases gain the email and password columns', () => {
+		const dir = mkdtempSync(join(tmpdir(), 'duwu-'));
+		const path = join(dir, 'old.db');
+		const old = openDb(path);
+		old.exec('DROP INDEX users_email; ALTER TABLE users DROP COLUMN email; ALTER TABLE users DROP COLUMN password_hash');
+		old.prepare("INSERT INTO users (id, name, created_at) VALUES ('u', 'U', 0)").run();
+		old.close();
+		const db = openDb(path);
+		expect(auth.getUser(db, 'u')?.email).toBeNull();
+	});
 });
 
 function fakeAnkiConnect(): typeof fetch {

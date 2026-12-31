@@ -5,7 +5,18 @@
 	import { KeyRound } from '@lucide/svelte';
 	import { api, message } from '../../client/api';
 
-	let { name, passkeys, codesLeft }: { name: string; passkeys: { id: string; createdAt: number }[]; codesLeft: number } = $props();
+	let {
+		name,
+		email,
+		passkeys,
+		codesLeft
+	}: { name: string; email: string | null; passkeys: { id: string; createdAt: number }[]; codesLeft: number } = $props();
+
+	let editing = $state(false);
+	// svelte-ignore state_referenced_locally
+	let newEmail = $state(email ?? '');
+	let newPassword = $state('');
+	let saved = $state('');
 
 	let codes = $state<string[]>([]);
 	let error = $state('');
@@ -28,6 +39,25 @@
 			const { challengeId, options } = await api.post<{ challengeId: string; options: never }>('/api/auth/passkey-options');
 			const response = await startRegistration({ optionsJSON: options });
 			await api.post('/api/auth/passkey', { challengeId, response });
+			await invalidateAll();
+		});
+
+	const savePassword = (e: SubmitEvent) => {
+		e.preventDefault();
+		return run(async () => {
+			await api.post('/api/auth/password', { email: newEmail, password: newPassword });
+			newPassword = '';
+			editing = false;
+			saved = 'Saved. You’re signed out everywhere else.';
+			await invalidateAll();
+		});
+	};
+
+	const removePassword = () =>
+		run(async () => {
+			if (!confirm('Stop signing in with your email and password? Your passkeys keep working.')) return;
+			await api.post('/api/auth/remove-password');
+			saved = '';
 			await invalidateAll();
 		});
 
@@ -58,10 +88,39 @@
 	<div class="grid">
 		<div>
 			<h3>Passkeys</h3>
+			{#if !passkeys.length}<p class="muted">None yet.</p>{/if}
 			<ul class="num">
 				{#each passkeys as p (p.id)}<li>Passkey {p.id}… added {new Date(p.createdAt).toLocaleDateString()}</li>{/each}
 			</ul>
 			<button class="btn small" onclick={addPasskey} disabled={busy}><KeyRound size={14} /> Add a passkey on this device</button>
+		</div>
+		<div>
+			<h3>Email and password</h3>
+			{#if email && !editing}
+				<p class="muted">Signs in as <b>{email}</b>.</p>
+			{:else if !email && !editing}
+				<p class="muted">Off. Add one to sign in where you have no passkey.</p>
+			{/if}
+			{#if editing}
+				<form onsubmit={savePassword}>
+					<label class="label" for="acct-email">Email</label>
+					<input id="acct-email" class="field" type="email" bind:value={newEmail} autocomplete="username" required />
+					<label class="label" for="acct-password">{email ? 'New password' : 'Password'}</label>
+					<input id="acct-password" class="field" type="password" bind:value={newPassword} minlength="8" autocomplete="new-password" required />
+					<div class="row">
+						<button class="btn small primary" disabled={busy}>Save</button>
+						<button type="button" class="btn small" onclick={() => (editing = false)}>Cancel</button>
+					</div>
+				</form>
+			{:else}
+				<div class="row">
+					<button class="btn small" onclick={() => ((editing = true), (saved = ''), (newEmail = email ?? ''))} disabled={busy}>
+						{email ? 'Change' : 'Add email and password'}
+					</button>
+					{#if email && passkeys.length}<button class="btn small" onclick={removePassword} disabled={busy}>Turn off</button>{/if}
+				</div>
+			{/if}
+			{#if saved}<p class="muted">{saved}</p>{/if}
 		</div>
 		<div>
 			<h3>Recovery codes</h3>
@@ -87,8 +146,16 @@
 	}
 	.grid {
 		display: grid;
-		grid-template-columns: 1fr 1fr;
+		grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
 		gap: 24px;
+	}
+	form {
+		display: grid;
+		gap: 6px;
+		max-width: 320px;
+	}
+	form .row {
+		margin-top: 6px;
 	}
 	h3 {
 		font-size: 18px;

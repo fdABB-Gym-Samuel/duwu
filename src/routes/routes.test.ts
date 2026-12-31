@@ -102,4 +102,19 @@ describe('routes', () => {
 		const r = await authPost(ev({ locals: { user }, params: { action: 'invite' }, request: post({}), cookies: {} }));
 		expect((await r.json()).code).toMatch(/^[\w-]{8}$/);
 	});
+
+	test('sign up and sign in with email and password set the session cookie', async () => {
+		const set: string[] = [];
+		const cookies = { set: (name: string, value: string) => set.push(`${name}=${value}`), get: () => undefined };
+		const { code } = await (await authPost(ev({ locals: { user }, params: { action: 'invite' }, request: post({}), cookies }))).json();
+		const reg = await authPost(ev({ params: { action: 'password-register' }, request: post({ name: 'Pat', email: 'pat@example.com', password: 'a long password', invite: code }), cookies }));
+		expect(reg.status).toBe(200);
+		expect((await reg.json()).recoveryCodes).toHaveLength(10);
+		const bad = await authPost(ev({ params: { action: 'password-login' }, request: post({ email: 'pat@example.com', password: 'nope' }), cookies }));
+		expect(bad.status).toBe(401);
+		const ok = await authPost(ev({ params: { action: 'password-login' }, request: post({ email: 'pat@example.com', password: 'a long password' }), cookies }));
+		expect((await ok.json()).user).toMatchObject({ name: 'Pat', email: 'pat@example.com' });
+		expect(set).toHaveLength(2);
+		expect(set.every((c) => c.startsWith('duwu_session='))).toBe(true);
+	});
 });

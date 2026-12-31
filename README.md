@@ -61,6 +61,8 @@ AnkiWeb's terms allow only the official Anki apps, so duwu doesn't recommend poi
 
 The first account to sign up becomes the admin. The admin creates invite links under Settings.
 
+People sign in with a passkey, an email and password, or both. duwu never sends mail: the email is only a login name, and a forgotten password is reset with one of the recovery codes shown at sign-up. After five wrong passwords, an email is locked for 15 minutes.
+
 Passkeys are bound to the origin's host name. Choose the origin before people sign up.
 
 Other environment variables (for running `nix run` or the built package by hand):

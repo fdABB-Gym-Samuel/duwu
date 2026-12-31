@@ -1,5 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite';
-import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomUUID, scrypt, timingSafeEqual } from 'node:crypto';
+import { promisify } from 'node:util';
 import {
 	generateAuthenticationOptions,
 	generateRegistrationOptions,
@@ -9,10 +10,11 @@ import {
 import type { AuthenticationResponseJSON, RegistrationResponseJSON } from '@simplewebauthn/server';
 
 /**
- * Accounts with passkeys only: no passwords, no email. Sign-up needs an
- * invite (the first account is the admin and needs none) unless open sign-up
- * is on. Ten recovery codes are shown once at sign-up; a code signs you in so
- * you can add a new passkey.
+ * Accounts sign in with a passkey, or with an email and password, or both.
+ * Nothing is ever emailed: the address is only a login name, never verified.
+ * Sign-up needs an invite (the first account is the admin and needs none)
+ * unless open sign-up is on. Ten recovery codes are shown once at sign-up; a
+ * code signs you in so you can add a new passkey or set a new password.
  */
 
 export const SESSION_COOKIE = 'duwu_session';
@@ -50,16 +52,18 @@ export interface User {
 	language: string;
 	isAdmin: boolean;
 	settings: Record<string, unknown>;
+	/** Set when the account can sign in with a password. */
+	email: string | null;
 }
 
 const sha = (s: string) => createHash('sha256').update(s).digest('hex');
 
-function rowToUser(r: { id: string; name: string; language: string; is_admin: number; settings_json: string }): User {
-	return { id: r.id, name: r.name, language: r.language, isAdmin: Number(r.is_admin) === 1, settings: JSON.parse(r.settings_json) };
+function rowToUser(r: { id: string; name: string; language: string; is_admin: number; settings_json: string; email: string | null }): User {
+	return { id: r.id, name: r.name, language: r.language, isAdmin: Number(r.is_admin) === 1, settings: JSON.parse(r.settings_json), email: r.email ?? null };
 }
 
 export function getUser(db: DatabaseSync, id: string): User | null {
-	const r = db.prepare('SELECT id, name, language, is_admin, settings_json FROM users WHERE id = ?').get(id) as Parameters<typeof rowToUser>[0] | undefined;
+	const r = db.prepare('SELECT id, name, language, is_admin, settings_json, email FROM users WHERE id = ?').get(id) as Parameters<typeof rowToUser>[0] | undefined;
 	return r ? rowToUser(r) : null;
 }
 
@@ -101,9 +105,44 @@ export function signupAllowed(db: DatabaseSync, cfg: AuthConfig, invite: string 
 
 // ---- Sign-up -------------------------------------------------------------
 
-export async function registrationOptions(db: DatabaseSync, cfg: AuthConfig, name: string, invite: string | undefined, now = Date.now()) {
+function checkName(name: string): string {
 	name = name.trim();
 	if (!name || name.length > 40) throw new AuthError('Choose a name of 1–40 characters');
+	return name;
+}
+
+/**
+ * Inserts the account, spending the invite, then runs `then` in the same
+ * transaction. The invite is checked again here: it is used once.
+ */
+function createAccount<T>(db: DatabaseSync, cfg: AuthConfig, u: { id: string; name: string; invite: string; email?: string; passwordHash?: string }, now: number, then: () => T): T {
+	db.exec('BEGIN');
+	try {
+		const first = userCount(db) === 0;
+		if (u.email && db.prepare('SELECT 1 FROM users WHERE email = ?').get(u.email)) throw new AuthError('That email already has an account here', 409);
+		db.prepare('INSERT INTO users (id, name, created_at, is_admin, email, password_hash) VALUES (?, ?, ?, ?, ?, ?)').run(
+			u.id,
+			u.name,
+			now,
+			first ? 1 : 0,
+			u.email ?? null,
+			u.passwordHash ?? null
+		);
+		if (!first && !cfg.openSignup) {
+			const used = db.prepare('UPDATE invites SET used_by = ?, used_at = ? WHERE code = ? AND used_by IS NULL');
+			if (Number(used.run(u.id, now, u.invite).changes) !== 1) throw new AuthError('That invite code has been used', 403);
+		}
+		const result = then();
+		db.exec('COMMIT');
+		return result;
+	} catch (e) {
+		db.exec('ROLLBACK');
+		throw e;
+	}
+}
+
+export async function registrationOptions(db: DatabaseSync, cfg: AuthConfig, name: string, invite: string | undefined, now = Date.now()) {
+	name = checkName(name);
 	if (!signupAllowed(db, cfg, invite)) throw new AuthError('That invite code is not valid', 403);
 	const userId = randomUUID();
 	const options = await generateRegistrationOptions({
@@ -157,26 +196,122 @@ export async function register(
 		throw new AuthError(`The passkey could not be verified: ${(e as Error).message}`);
 	}
 	if (!result.verified) throw new AuthError('The passkey could not be verified');
-	db.exec('BEGIN');
-	try {
-		// Checked again inside the transaction: an invite is used once.
-		const first = userCount(db) === 0;
-		if (!first && !cfg.openSignup) {
-			const used = db.prepare('UPDATE invites SET used_by = ?, used_at = ? WHERE code = ? AND used_by IS NULL');
-			db.prepare('INSERT INTO users (id, name, created_at, is_admin) VALUES (?, ?, ?, 0)').run(c.data.userId, c.data.name, now);
-			if (Number(used.run(c.data.userId, now, c.data.invite).changes) !== 1) throw new AuthError('That invite code has been used', 403);
-		} else {
-			db.prepare('INSERT INTO users (id, name, created_at, is_admin) VALUES (?, ?, ?, ?)').run(c.data.userId, c.data.name, now, first ? 1 : 0);
-		}
-		storePasskey(db, c.data.userId, result.registrationInfo.credential, now);
-		const recoveryCodes = newRecoveryCodes(db, c.data.userId);
-		const session = createSession(db, c.data.userId, now);
-		db.exec('COMMIT');
-		return { user: getUser(db, c.data.userId)!, session, recoveryCodes };
-	} catch (e) {
-		db.exec('ROLLBACK');
-		throw e;
+	const userId = c.data.userId;
+	return createAccount(db, cfg, { id: userId, name: c.data.name, invite: c.data.invite }, now, () => {
+		storePasskey(db, userId, result.registrationInfo.credential, now);
+		return { recoveryCodes: newRecoveryCodes(db, userId), session: createSession(db, userId, now), user: getUser(db, userId)! };
+	});
+}
+
+// ---- Email and password ----------------------------------------------------
+
+export const PASSWORD_MIN = 8;
+const PASSWORD_MAX = 200;
+// scrypt at N=2^14, r=8 (16 MiB, tens of ms): Node's defaults, within its memory cap.
+const SCRYPT = { N: 16384, r: 8, p: 1 };
+const KEY_LEN = 32;
+const scryptAsync = promisify(scrypt) as (pw: string, salt: Buffer, len: number, opts: typeof SCRYPT) => Promise<Buffer>;
+
+function checkEmail(email: string): string {
+	email = email.trim().toLowerCase();
+	if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new AuthError('That doesn’t look like an email address');
+	return email;
+}
+
+function checkPassword(password: string): string {
+	if (password.length < PASSWORD_MIN) throw new AuthError(`Choose a password of at least ${PASSWORD_MIN} characters`);
+	if (password.length > PASSWORD_MAX) throw new AuthError(`Choose a password of at most ${PASSWORD_MAX} characters`);
+	return password;
+}
+
+/** `scrypt$N$r$p$salt$key`, salt and key in base64. */
+export async function hashPassword(password: string): Promise<string> {
+	const salt = randomBytes(16);
+	const key = await scryptAsync(password.normalize('NFKC'), salt, KEY_LEN, SCRYPT);
+	return ['scrypt', SCRYPT.N, SCRYPT.r, SCRYPT.p, salt.toString('base64'), key.toString('base64')].join('$');
+}
+
+export async function verifyPassword(password: string, stored: string): Promise<boolean> {
+	const [kind, N, r, p, salt, key] = stored.split('$');
+	if (kind !== 'scrypt' || !key) return false;
+	const want = Buffer.from(key, 'base64');
+	const got = await scryptAsync(password.normalize('NFKC'), Buffer.from(salt, 'base64'), want.length, { N: Number(N), r: Number(r), p: Number(p) });
+	return timingSafeEqual(got, want);
+}
+
+/** Hashed against when no account has the email, so a miss takes as long as a wrong password. */
+let decoy: Promise<string> | null = null;
+
+/** Wrong passwords per email: five in 15 minutes locks that email for the rest of the window. */
+const FAIL_LIMIT = 5;
+const FAIL_WINDOW = 15 * 60_000;
+const failures = new WeakMap<DatabaseSync, Map<string, number[]>>();
+
+function recentFailures(db: DatabaseSync, email: string, now: number): number[] {
+	let byEmail = failures.get(db);
+	if (!byEmail) failures.set(db, (byEmail = new Map()));
+	// Old entries go as they are looked at, and the map is swept now and then.
+	if (byEmail.size > 10_000) for (const [k, v] of byEmail) if (!v.some((t) => now - t < FAIL_WINDOW)) byEmail.delete(k);
+	const list = (byEmail.get(email) ?? []).filter((t) => now - t < FAIL_WINDOW);
+	byEmail.set(email, list);
+	return list;
+}
+
+export async function registerWithPassword(
+	db: DatabaseSync,
+	cfg: AuthConfig,
+	input: { name: string; email: string; password: string; invite?: string },
+	now = Date.now()
+): Promise<{ user: User; session: string; recoveryCodes: string[] }> {
+	const name = checkName(input.name);
+	const email = checkEmail(input.email);
+	const password = checkPassword(input.password);
+	if (!signupAllowed(db, cfg, input.invite)) throw new AuthError('That invite code is not valid', 403);
+	const passwordHash = await hashPassword(password);
+	const id = randomUUID();
+	return createAccount(db, cfg, { id, name, invite: input.invite?.trim() ?? '', email, passwordHash }, now, () => ({
+		recoveryCodes: newRecoveryCodes(db, id),
+		session: createSession(db, id, now),
+		user: getUser(db, id)!
+	}));
+}
+
+export async function loginWithPassword(db: DatabaseSync, email: string, password: string, now = Date.now()): Promise<{ user: User; session: string }> {
+	email = email.trim().toLowerCase();
+	const fails = recentFailures(db, email, now);
+	if (fails.length >= FAIL_LIMIT) throw new AuthError('Too many wrong passwords. Wait 15 minutes, or use a recovery code.', 429);
+	const r = db.prepare('SELECT id, password_hash FROM users WHERE email = ?').get(email) as { id: string; password_hash: string | null } | undefined;
+	let ok = false;
+	if (r?.password_hash) ok = await verifyPassword(password, r.password_hash);
+	else await verifyPassword(password, await (decoy ??= hashPassword('decoy')));
+	if (!r || !ok) {
+		fails.push(now);
+		throw new AuthError('Wrong email or password', 401);
 	}
+	failures.get(db)?.delete(email);
+	return { user: getUser(db, r.id)!, session: createSession(db, r.id, now) };
+}
+
+/**
+ * Sets (or changes) the signed-in user's email and password. Being signed in
+ * is enough, as for adding a passkey: that is how a recovery code resets a
+ * forgotten password. Every other session of the user is signed out.
+ */
+export async function setPassword(db: DatabaseSync, user: User, input: { email: string; password: string }, keepSession: string | undefined): Promise<User> {
+	const email = checkEmail(input.email);
+	const passwordHash = await hashPassword(checkPassword(input.password));
+	if (db.prepare('SELECT 1 FROM users WHERE email = ? AND id <> ?').get(email, user.id)) throw new AuthError('That email already has an account here', 409);
+	db.prepare('UPDATE users SET email = ?, password_hash = ? WHERE id = ?').run(email, passwordHash, user.id);
+	db.prepare('DELETE FROM sessions WHERE user_id = ? AND id <> ?').run(user.id, keepSession ? sha(keepSession) : '');
+	return getUser(db, user.id)!;
+}
+
+/** Turns password sign-in off; only for accounts that still have a passkey. */
+export function removePassword(db: DatabaseSync, user: User): User {
+	const passkeys = Number((db.prepare('SELECT COUNT(*) AS n FROM passkeys WHERE user_id = ?').get(user.id) as { n: number }).n);
+	if (passkeys === 0) throw new AuthError('Add a passkey first, or you couldn’t sign in at all');
+	db.prepare('UPDATE users SET email = NULL, password_hash = NULL WHERE id = ?').run(user.id);
+	return getUser(db, user.id)!;
 }
 
 // ---- Adding another passkey (signed in) ----------------------------------
